@@ -2379,3 +2379,8 @@ Fecha: 1 de febrero de 2026
 - [x] Establecer grillas fluidas con ancho mínimo legible y expansión al ancho disponible
 - [x] Identificar cada tarjeta con su período principal o comparativo de forma explícita
 - [x] Cubrir la estructura responsive y validar tipado, build y presentación
+
+## Top Productos: pares comparativos por tienda
+- [x] Emparejar los resultados principal y comparativo por código de tienda
+- [x] Renderizar ambos períodos en la misma fila y conservar etiquetas temporales
+- [x] Cubrir el emparejamiento, estados de carga y validación responsive

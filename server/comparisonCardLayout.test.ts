@@ -12,16 +12,26 @@ describe("tarjetas comparativas fluidas", () => {
 
     expect(cards).toContain(FLUID_GRID);
     expect(cards).toContain('className="w-full border-border/60 transition-shadow');
-    expect(page).toContain('className="w-full space-y-8"');
+    expect(page).toContain("comparisonRows={temporal.applied.comparison ? comparisonCardsData?.data : undefined}");
   });
 
   it("identifica cada tarjeta de productos con el período y sus fechas", () => {
     const cards = source("client/src/components/TopProductsStoreCards.tsx");
     const page = source("client/src/pages/TopProducts.tsx");
 
-    expect(cards).toContain('{periodLabel ?? "Período seleccionado"}');
+    expect(cards).toContain('<p className="ff-eyebrow text-[10px]">{periodLabel}</p>');
     expect(page).toContain('periodLabel={`Período principal · ${dateRangeText}`}');
-    expect(page).toContain('periodLabel={`Período comparativo · ${comparisonDateRangeText}`}');
+    expect(page).toContain('comparisonPeriodLabel={`Período comparativo · ${comparisonDateRangeText}`}');
+  });
+
+  it("empareja las tarjetas principal y comparativa de una misma tienda", () => {
+    const cards = source("client/src/components/TopProductsStoreCards.tsx");
+
+    expect(cards).toContain("const pairedStores = useMemo");
+    expect(cards).toContain("const comparisonBySapId = useMemo");
+    expect(cards).toContain("<StoreProductsCard store={primaryStore} periodLabel={periodLabel} />");
+    expect(cards).toContain("<StoreProductsCard store={comparisonStore} periodLabel={comparisonPeriodLabel} />");
+    expect(cards).toContain("<EmptyStorePeriodCard store={store} periodLabel={comparisonPeriodLabel} />");
   });
 
   it("mantiene las parejas de clientes legibles y contextualizadas por rango", () => {

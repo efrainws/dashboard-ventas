@@ -768,20 +768,15 @@ export default function TopProducts() {
                 </CardHeader>
               </Card>
             ) : (
-              <div className="w-full space-y-8">
-                <TopProductsStoreCards
-                  rows={cardsData?.data ?? []}
-                  limit={cardLimit}
-                  isLoading={isLoadingCards}
-                  periodLabel={`Período principal · ${dateRangeText}`}
-                />
-                <TopProductsStoreCards
-                  rows={comparisonCardsData?.data ?? []}
-                  limit={cardLimit}
-                  isLoading={isLoadingComparisonCards}
-                  periodLabel={`Período comparativo · ${comparisonDateRangeText}`}
-                />
-              </div>
+              <TopProductsStoreCards
+                rows={cardsData?.data ?? []}
+                comparisonRows={temporal.applied.comparison ? comparisonCardsData?.data : undefined}
+                limit={cardLimit}
+                isLoading={isLoadingCards}
+                isComparisonLoading={Boolean(temporal.applied.comparison) && isLoadingComparisonCards}
+                periodLabel={`Período principal · ${dateRangeText}`}
+                comparisonPeriodLabel={`Período comparativo · ${comparisonDateRangeText}`}
+              />
             )}
           </>
         )}
