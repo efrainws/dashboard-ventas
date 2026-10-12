@@ -114,6 +114,10 @@ function fmtDate(d: Date | string) {
   return dt.toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
+function fmtIsoPeriod(start: string, end: string) {
+  return `${fmtDate(`${start}T12:00:00`)} – ${fmtDate(`${end}T12:00:00`)}`;
+}
+
 /** Medalla de posición */
 function MedalBadge({ pos }: { pos: number }) {
   if (pos === 1) return <span className="text-base">🥇</span>;
@@ -1132,10 +1136,10 @@ export default function TopCustomers() {
                   {storeCards.map((store) => {
                     const comparisonStore = comparisonStoreCards.find(item => item.codigo === store.codigo);
                     return (
-                      <div key={store.codigo} className="grid grid-cols-1 gap-5 2xl:grid-cols-2">
-                        <CustomerStoreRankingCard store={store} periodLabel="Periodo principal" onCustomerClick={handleCustomerClick} />
+                      <div key={store.codigo} className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-5">
+                        <CustomerStoreRankingCard store={store} periodLabel={`Período principal · ${fmtIsoPeriod(fechaMin, fechaMax)}`} onCustomerClick={handleCustomerClick} />
                         {comparisonStore ? (
-                          <CustomerStoreRankingCard store={comparisonStore} periodLabel="Periodo comparativo" onCustomerClick={handleCustomerClick} />
+                          <CustomerStoreRankingCard store={comparisonStore} periodLabel={`Período comparativo · ${fmtIsoPeriod(comparisonFechaMin, comparisonFechaMax)}`} onCustomerClick={handleCustomerClick} />
                         ) : (
                           <Card className="border border-dashed border-border/60"><CardContent className="py-10 text-center text-sm text-muted-foreground">No hay ranking comparativo para esta tienda.</CardContent></Card>
                         )}

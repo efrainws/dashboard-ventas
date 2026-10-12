@@ -2374,3 +2374,8 @@ Fecha: 1 de febrero de 2026
 - [x] Identificar predicados, joins y ordenamientos que puedan usar los índices de sales_header y sales_detail
 - [x] Optimizar consultas de mayor costo sin cambiar métricas, permisos ni fuente de datos
 - [x] Validar planes, resultados de muestra, pruebas, tipado y build
+
+## Tarjetas comparativas de Clientes y Productos
+- [x] Establecer grillas fluidas con ancho mínimo legible y expansión al ancho disponible
+- [x] Identificar cada tarjeta con su período principal o comparativo de forma explícita
+- [x] Cubrir la estructura responsive y validar tipado, build y presentación

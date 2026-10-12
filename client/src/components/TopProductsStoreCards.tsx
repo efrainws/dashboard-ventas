@@ -103,9 +103,9 @@ export function TopProductsStoreCards({
 
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Cargando productos por tienda">
+      <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4" aria-label="Cargando productos por tienda">
         {Array.from({ length: 6 }).map((_, index) => (
-          <Card key={index} className="border-border/60">
+          <Card key={index} className="w-full border-border/60">
             <CardHeader className="pb-3"><Skeleton className="h-4 w-2/3" /></CardHeader>
             <CardContent className="space-y-2"><Skeleton className="h-7 w-full" /><Skeleton className="h-7 w-full" /><Skeleton className="h-7 w-full" /></CardContent>
           </Card>
@@ -138,10 +138,11 @@ export function TopProductsStoreCards({
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid w-full grid-cols-[repeat(auto-fit,minmax(min(100%,22rem),1fr))] gap-4">
         {stores.map((store) => (
-          <Card key={store.sapId} className="border-border/60 transition-shadow hover:shadow-[var(--shadow-warm-sm)]">
+          <Card key={store.sapId} className="w-full border-border/60 transition-shadow hover:shadow-[var(--shadow-warm-sm)]">
             <CardHeader className="border-b border-border/50 px-4 py-3">
+              <p className="ff-eyebrow text-[10px]">{periodLabel ?? "Período seleccionado"}</p>
               <CardTitle className="flex items-center gap-2 text-sm font-bold uppercase tracking-wide">
                 <Store className="h-4 w-4 shrink-0 text-[var(--ff-canal-presencial)]" aria-hidden="true" />
                 <span className="truncate">{store.name}</span>

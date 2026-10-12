@@ -647,6 +647,11 @@ export default function TopProducts() {
   const dateRangeText = useMemo(() => {
     return `${isoToProductDate(temporal.applied.primary.start).toLocaleDateString("es-PE")} – ${isoToProductDate(temporal.applied.primary.end).toLocaleDateString("es-PE")}`;
   }, [temporal.applied.primary]);
+  const comparisonDateRangeText = useMemo(() => {
+    const comparison = temporal.applied.comparison;
+    if (!comparison) return "Sin período comparativo";
+    return `${isoToProductDate(comparison.start).toLocaleDateString("es-PE")} – ${isoToProductDate(comparison.end).toLocaleDateString("es-PE")}`;
+  }, [temporal.applied.comparison]);
 
   if (authLoading) {
     return (
@@ -763,18 +768,18 @@ export default function TopProducts() {
                 </CardHeader>
               </Card>
             ) : (
-              <div className="grid grid-cols-1 gap-6 2xl:grid-cols-2">
+              <div className="w-full space-y-8">
                 <TopProductsStoreCards
                   rows={cardsData?.data ?? []}
                   limit={cardLimit}
                   isLoading={isLoadingCards}
-                  periodLabel="Periodo principal"
+                  periodLabel={`Período principal · ${dateRangeText}`}
                 />
                 <TopProductsStoreCards
                   rows={comparisonCardsData?.data ?? []}
                   limit={cardLimit}
                   isLoading={isLoadingComparisonCards}
-                  periodLabel="Periodo comparativo"
+                  periodLabel={`Período comparativo · ${comparisonDateRangeText}`}
                 />
               </div>
             )}

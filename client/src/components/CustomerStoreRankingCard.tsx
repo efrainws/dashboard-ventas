@@ -31,7 +31,7 @@ export function CustomerStoreRankingCard({
   onCustomerClick: (customerId: string | null, customerName: string) => void;
 }) {
   return (
-    <Card className="border border-border/60">
+    <Card className="w-full border border-border/60">
       <CardHeader className="pb-2 pt-4 px-4">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">

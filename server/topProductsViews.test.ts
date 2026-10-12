@@ -30,7 +30,7 @@ describe("vistas de Top Productos", () => {
     expect(page).toContain("Tabla general");
     expect(router).toContain('limit: z.union([z.literal(50), z.literal(100)]).default(50)');
     expect(router).toContain("LIMIT $${limitParameter};");
-    expect(router).toContain("pool.query(query, queryParams)");
+    expect(router).toContain("queryWithRetry(query, queryParams)");
   });
 
   it("mantiene las tarjetas compactas y entrega el resto de detalles en un tooltip", () => {
