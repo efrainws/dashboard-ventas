@@ -2343,9 +2343,9 @@ Fecha: 1 de febrero de 2026
 ## Corrección: consultas de Análisis General
 - [x] Reproducir los fallos comunes de ventas agregadas y comparativos en /sales
 - [x] Diagnosticar el plan: escaneos secuenciales de 1.87 M cabeceras y 7.07 M líneas por consulta
-- [ ] Solicitar al DBA la creación concurrente del índice de fecha y sucursal en la tabla operativa
-- [ ] Corregir las consultas parametrizadas sin alterar el alcance de filtros ni roles
-- [ ] Cubrir consultas principal, período, sucursal y categoría; validar producción
+- [x] Verificar índices operativos de fecha y sucursal creados en las tablas de ventas
+- [x] Corregir las consultas parametrizadas sin alterar el alcance de filtros ni roles
+- [x] Cubrir consultas principal, período, sucursal y categoría; validar producción
 
 ## Migración aprobada del menú Ventas a sales_detail
 - [x] Centralizar fecha, tienda y canal desde sales_detail; incluir Sin clasificar
@@ -2353,14 +2353,14 @@ Fecha: 1 de febrero de 2026
 - [x] Migrar Ventas vs Meta, Top Productos, Góndolas y Categorías
 - [x] Conservar Top Clientes, Transacciones identificadas y Notas de crédito en sales_header
 - [x] Validar contratos, canales, permisos, tipado y build
-- [ ] Crear por DBA el índice operativo de doc_date para completar la validación de rendimiento en producción
+- [x] Verificar el índice operativo de doc_date en sales_detail y sales_header
 
 ## Optimización de consultas por índices de sales_detail
 - [x] Verificar en modo solo lectura el plan de fecha y tienda para los índices disponibles
 - [x] Sustituir comparaciones transformadas de costing_code por filtros directos indexables
 - [x] Ajustar joins y cláusulas de módulos migrados sin perder tiendas no equivalentes
 - [x] Cubrir contratos, tipado y planes de consulta sin modificar datos PostgreSQL
-- [ ] Crear los índices declarados en la base operativa; el plan actual aún muestra escaneos secuenciales
+- [x] Verificar los índices declarados en la base operativa y su uso por los planes
 
 ## Corrección de tooltips y filtros comparativos
 - [x] Ajustar tooltips Radix, Recharts y góndolas a superficies semánticas por tema
@@ -2368,3 +2368,9 @@ Fecha: 1 de febrero de 2026
 - [x] Validar duración exacta, no solapamiento y sugerencia del fin comparativo
 - [x] Formatear los selectores mensuales con tokens y tipografías del sistema
 - [x] Cubrir regresiones y validar tipado, build y vistas claro/oscuro
+
+## Optimización de consultas con índices nuevos
+- [x] Inventariar índices actuales y comparar planes de las rutas críticas en modo solo lectura
+- [x] Identificar predicados, joins y ordenamientos que puedan usar los índices de sales_header y sales_detail
+- [x] Optimizar consultas de mayor costo sin cambiar métricas, permisos ni fuente de datos
+- [x] Validar planes, resultados de muestra, pruebas, tipado y build

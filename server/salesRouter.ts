@@ -1031,14 +1031,16 @@ export const salesRouter = router({
       const fechaMin = fecha_min.substring(0, 10);
       const fechaMax = fecha_max.substring(0, 10);
 
-      const additionalFilters: string[] = [];
+      const ncFilters: string[] = [];
+      const salesFilters: string[] = [];
       const queryParams: any[] = [fechaMin, fechaMax];
-      let paramIndex = 3;
 
       if (branch_sap_id && branch_sap_id !== 'all') {
-        additionalFilters.push(`AND b.sap_id = $${paramIndex}`);
+        // Se mantienen ambos predicados sobre los aliases correctos: PostgreSQL
+        // combina idx_sales_header_doc_date + idx_sales_header_branch_id.
+        ncFilters.push("AND b.sap_id = $3");
+        salesFilters.push("AND b2.sap_id = $3");
         queryParams.push(branch_sap_id);
-        paramIndex++;
       }
 
       const query = `
@@ -1057,7 +1059,7 @@ export const salesRouter = router({
           LEFT JOIN public.branches b ON b.id = sh.branch_id
           WHERE sh.doc_date IS NOT NULL
             AND sh.doc_date >= $1::date AND sh.doc_date < ($2::date + INTERVAL '1 day')
-            ${additionalFilters.join('\n            ')}
+            ${ncFilters.join('\n            ')}
           GROUP BY
             DATE(sh.doc_date),
             b.name,
@@ -1072,9 +1074,9 @@ export const salesRouter = router({
           FROM public.sales_header sh2
           LEFT JOIN public.branches b2 ON b2.id = sh2.branch_id
           WHERE sh2.doc_date IS NOT NULL
-            AND DATE(sh2.doc_date) >= $1::date
-            AND DATE(sh2.doc_date) <= $2::date
-            ${additionalFilters.join('\n            ')}
+            AND sh2.doc_date >= $1::date
+            AND sh2.doc_date < ($2::date + INTERVAL '1 day')
+            ${salesFilters.join('\n            ')}
           GROUP BY b2.sap_id
         )
         SELECT
