@@ -10,6 +10,7 @@ import { boolean, decimal, int, mysqlEnum, mysqlTable, text, timestamp, varchar 
  * - store_user: Usuario Tienda. Solo ve datos de su tienda asignada (assigned_store_code). No puede crear usuarios.
  * - supplier_user: Usuario Proveedor. Solo accede al módulo de proveedores. Requiere assigned_supplier_id.
  * - own_brand_user: Usuario Marca Propia. Accede al Portal Marca Propia. Mismos accesos que commercial_specialist.
+ * - cashier_coordinator: Coordinador de Caja. Todas las tiendas en los dos indicadores autorizados y tickets propios. No gestiona usuarios; solo system_specialist puede crearlo/asignarlo.
  */
 export const users = mysqlTable("users", {
   /**
@@ -26,7 +27,7 @@ export const users = mysqlTable("users", {
   name: text("name"),
   email: varchar("email", { length: 320 }).unique(),
   loginMethod: varchar("loginMethod", { length: 64 }),
-  role: mysqlEnum("role", ["system_specialist", "operations_specialist", "cst_user", "commercial_specialist", "management_user", "store_user", "supplier_user", "own_brand_user"]).default("cst_user").notNull(),
+  role: mysqlEnum("role", ["system_specialist", "operations_specialist", "cst_user", "commercial_specialist", "management_user", "store_user", "supplier_user", "own_brand_user", "cashier_coordinator"]).default("cst_user").notNull(),
   /**
    * SAP ID de la tienda asignada al usuario.
    * Obligatorio para store_user. Vacío para los demás roles.

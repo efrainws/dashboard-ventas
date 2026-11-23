@@ -159,6 +159,8 @@ export async function getDiscrepancyTickets(filters?: {
   module?: string;
   limit?: number;
   offset?: number;
+  /** Solo el router lo resuelve desde la sesión; no se acepta desde el cliente. */
+  reportedById?: number;
 }): Promise<DiscrepancyTicket[]> {
   const db = await getDb();
   if (!db) return [];
@@ -166,12 +168,13 @@ export async function getDiscrepancyTickets(filters?: {
   const conditions = [];
   if (filters?.status) conditions.push(eq(discrepancyTickets.status, filters.status));
   if (filters?.module) conditions.push(eq(discrepancyTickets.module, filters.module));
+  if (filters?.reportedById !== undefined) conditions.push(eq(discrepancyTickets.reportedById, filters.reportedById));
 
   const query = db
     .select()
     .from(discrepancyTickets)
     .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(discrepancyTickets.createdAt))
+    .orderBy(desc(discrepancyTickets.createdAt), desc(discrepancyTickets.id))
     .limit(filters?.limit ?? 100)
     .offset(filters?.offset ?? 0);
 

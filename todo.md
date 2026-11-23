@@ -2384,3 +2384,18 @@ Fecha: 1 de febrero de 2026
 - [x] Emparejar los resultados principal y comparativo por código de tienda
 - [x] Renderizar ambos períodos en la misma fila y conservar etiquetas temporales
 - [x] Cubrir el emparejamiento, estados de carga y validación responsive
+
+## Nuevo rol Coordinador de Caja (23/11/2026)
+- [x] Auditar dependencias de Indicadores de operación y consultar excepciones.
+- [x] Confirmar alcance: todas las tiendas; reportar discrepancias operativas y ver exclusivamente tickets propios.
+- [x] Registrar rol cashier_coordinator en esquema, migración y administración; asignación exclusiva de Sistemas.
+- [x] Denegar por defecto APIs no autorizadas y permitir seis lecturas operativas y create/list/getById de tickets.
+- [x] Restringir detalle de documentos del rol a notas de crédito y creación de tickets a los dos indicadores.
+- [x] Aplicar permisos de rutas y navegación desktop/móvil; inicio dirigido a indicadores.
+- [x] Filtrar tickets propios en SQL antes de paginar; adaptar filtros y mensajes del listado.
+- [x] Probar permisos positivos/negativos y conservar perfiles existentes; verificar TypeScript/build.
+- [x] Aplicar migración no destructiva 0025_known_quasimodo y preparar punto de control validado.
+
+Validación final: 361 pruebas seleccionadas en 14 archivos, todas aprobadas, sin efectos externos en las pruebas nuevas. TypeScript, build y git diff --check aprobados. La comprobación PostgreSQL real de solo lectura devuelve 14 tiendas; el detalle NC mantiene sus líneas y una venta general devuelve cero líneas al coordinador, conservando detalle para Sistemas. Revisión visual con datos ficticios de navegación desktop y viewport móvil de 375 px. Se corrigió el bypass previo del alcance store_user: tRPC debe sustituir getRawInput antes del parser, no solo opts.input.
+
+Incidencia de validación: una ejecución de la suite heredada completa realizó consultas externas y creó fixtures temporales. Se confirmaron limpiezas de las cuentas, tickets y conexiones de esas pruebas; una cuenta ficticia de esa ejecución y su token no estaban contemplados correctamente por la limpieza heredada, por lo que se retiraron de forma acotada y transaccional, verificando cero residuos de esos IDs. No se crearon cuentas de Coordinador ni se enviaron correos de prueba. La suite completa informó seis fallos heredados no relacionados (contrato estático de canales, API FF 502, tres SQL agregados obsoletos y comparación de fechas solapada); no se repitió ni amplió su alcance.

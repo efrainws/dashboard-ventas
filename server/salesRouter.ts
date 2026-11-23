@@ -6,7 +6,8 @@ import { z } from "zod";
 import { cached, TTL } from "./queryCache";
 import { ENV } from "./_core/env";
 import { inclusiveCalendarDays } from "../shared/analytics";
-import { canReassignShelfProducts } from "../shared/roleAccess";
+import { canReassignShelfProducts, isCashierCoordinator } from "../shared/roleAccess";
+import { buildTransactionDetailQuery } from "./transactionDetailQuery";
 import { buildTransactionNumberSql } from "./transactionIdentifiers";
 import { buildCustomerByDniQuery } from "./customerDniSearch";
 import {
@@ -767,9 +768,12 @@ export const salesRouter = router({
   getIdentifiedTransactions: salesDataProcedure
     .input(
       z.object({
-        fecha_min: z.string(), // Fecha en formato YYYY-MM-DD
-        fecha_max: z.string(), // Fecha en formato YYYY-MM-DD
+        fecha_min: z.iso.date(), // Fecha civil YYYY-MM-DD validada en servidor
+        fecha_max: z.iso.date(),
         branch_sap_id: z.string().optional(), // Filtro opcional de tienda por sap_id
+      }).refine(value => value.fecha_max >= value.fecha_min, {
+        message: "La fecha final no puede ser anterior a la fecha inicial.",
+        path: ["fecha_max"],
       })
     )
     .query(async ({ input }) => {
@@ -779,13 +783,11 @@ export const salesRouter = router({
       const fechaMaxDate = fecha_max.substring(0, 10);
 
       const additionalFilters: string[] = [];
-      const queryParams: any[] = [];
-      let paramIndex = 1;
+      const queryParams: unknown[] = [fechaMinDate, fechaMaxDate];
 
       if (branch_sap_id && branch_sap_id !== 'all') {
-        additionalFilters.push(`AND sd.costing_code = $${paramIndex}`);
+        additionalFilters.push('AND b.sap_id = $3');
         queryParams.push(branch_sap_id);
-        paramIndex++;
       }
 
       const query = `
@@ -808,7 +810,7 @@ export const salesRouter = router({
         FROM public.sales_header sh
         LEFT JOIN public.branches b ON b.id = sh.branch_id
         WHERE sh.doc_date IS NOT NULL
-          AND sh.doc_date >= '${fechaMinDate}'::date AND sh.doc_date < ('${fechaMaxDate}'::date + INTERVAL '1 day')
+          AND sh.doc_date >= $1::date AND sh.doc_date < ($2::date + INTERVAL '1 day')
           ${additionalFilters.join('\n          ')}
         GROUP BY
           DATE(sh.doc_date),
@@ -1990,33 +1992,22 @@ export const salesRouter = router({
   getTransactionDetail: salesDataProcedure
     .input(
       z.object({
-        header_id:   z.string(),
+        header_id:   z.uuid(),
         include_igv: z.boolean().default(true),
         branch_sap_id: z.string().optional(),
       })
     )
-    .query(async ({ input }) => {
+    .query(async ({ input, ctx }) => {
       const { header_id, include_igv, branch_sap_id } = input;
-      const amtCol = include_igv ? 'sd.total' : 'sd.subtotal';
-      const priceCol = include_igv ? 'sd.price_tax' : 'sd.price_no_tax';
-
-      const query = `
-        SELECT
-          COALESCE(p.name, sd.descripcion, 'Producto desconocido') AS producto_nombre,
-          p.int_sku                 AS sku,
-          sd.quantity               AS cantidad,
-          ${priceCol}               AS precio_unitario,
-          ${amtCol}                 AS monto_linea
-        FROM public.sales_detail sd
-        ${salesDetailBranchJoin("sd", "b")}
-        LEFT JOIN public.products p ON p.id = sd.product_id
-        WHERE sd.header_id = '${header_id.replace(/'/g, "''")}'
-          ${branch_sap_id && branch_sap_id !== 'all' ? `AND b.sap_id = '${branch_sap_id.replace(/'/g, "''")}'` : ''}
-        ORDER BY ${amtCol} DESC NULLS LAST;
-      `;
+      const { query, params } = buildTransactionDetailQuery({
+        headerId: header_id,
+        includeIgv: include_igv,
+        branchSapId: branch_sap_id,
+        creditNotesOnly: isCashierCoordinator(ctx.user.role),
+      });
 
       try {
-        const result = await queryWithRetry(query);
+        const result = await queryWithRetry(query, params);
         return {
           success: true,
           data: result.rows.map((row: any) => ({

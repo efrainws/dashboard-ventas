@@ -28,7 +28,8 @@ export type UserRole =
   | 'management_user'
   | 'store_user'
   | 'supplier_user'
-  | 'own_brand_user';
+  | 'own_brand_user'
+  | 'cashier_coordinator';
 
 /**
  * Etiquetas legibles para los roles
@@ -42,6 +43,7 @@ export const ROLE_LABELS: Record<UserRole, string> = {
   store_user: 'Usuario Tienda',
   supplier_user: 'Usuario Proveedor',
   own_brand_user: 'Usuario Marca Propia',
+  cashier_coordinator: 'Coordinador de Caja',
 };
 
 /**
@@ -53,7 +55,7 @@ const MANAGER_ROLES: UserRole[] = ['system_specialist', 'operations_specialist',
 
 /**
  * Solo roles con capacidad de gestionar usuarios pueden acceder.
- * Excluye store_user y supplier_user.
+ * Excluye store_user, supplier_user, own_brand_user y cashier_coordinator.
  */
 const canManageUsersProcedure = protectedProcedure.use(({ ctx, next }) => {
   const role = ctx.user.role as UserRole;
@@ -117,6 +119,7 @@ export const userRouter = router({
         'store_user',
         'supplier_user',
         'own_brand_user',
+        'cashier_coordinator',
       ]).optional(),
       assignedStoreCode: z.string().trim().min(1).max(64).optional(),
     }).optional())
@@ -488,7 +491,7 @@ export const userRouter = router({
         name: z.string().min(1, 'El nombre es requerido'),
         email: z.string().email('Email inválido'),
         username: z.string().optional(), // Mantenido por compatibilidad, ya no requerido
-        role: z.enum(['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'supplier_user', 'own_brand_user']).default('store_user'),
+        role: z.enum(['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'supplier_user', 'own_brand_user', 'cashier_coordinator']).default('store_user'),
         assignedStoreCode: z.string().optional(),
         assignedSupplierId: z.string().optional(),
         sendWelcomeEmail: z.boolean().default(true),
@@ -500,6 +503,12 @@ export const userRouter = router({
         const currentRole = ctx.user.role as UserRole;
 
         // Validar permisos de creación por rol
+        if (input.role === 'cashier_coordinator' && currentRole !== 'system_specialist') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Solo el Especialista de Sistemas puede crear un Coordinador de Caja',
+          });
+        }
         if (currentRole === 'operations_specialist' && input.role !== 'store_user') {
           throw new TRPCError({
             code: 'FORBIDDEN',
@@ -627,7 +636,7 @@ export const userRouter = router({
         name: z.string().min(1).optional(),
         email: z.string().email().optional(),
         username: z.string().optional(), // Mantenido por compatibilidad
-        role: z.enum(['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'supplier_user', 'own_brand_user']).optional(),
+        role: z.enum(['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'supplier_user', 'own_brand_user', 'cashier_coordinator']).optional(),
         assignedStoreCode: z.string().nullable().optional(),
         assignedSupplierId: z.string().nullable().optional(),
       })
@@ -647,20 +656,28 @@ export const userRouter = router({
           throw new TRPCError({ code: 'NOT_FOUND', message: 'Usuario no encontrado' });
         }
 
-        // Validar permisos de edición por rol
-        if (currentRole === 'operations_specialist' && existingUser[0].role !== 'store_user') {
+        // Validar tanto el rol actual como el destino: editar un usuario de
+        // alcance permitido nunca debe permitir promoverlo a un rol superior.
+        const newRole = updateData.role ?? existingUser[0].role;
+        if (newRole === 'cashier_coordinator' && currentRole !== 'system_specialist') {
+          throw new TRPCError({
+            code: 'FORBIDDEN',
+            message: 'Solo el Especialista de Sistemas puede asignar el rol Coordinador de Caja',
+          });
+        }
+        if (currentRole === 'operations_specialist' && (existingUser[0].role !== 'store_user' || newRole !== 'store_user')) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Solo puedes editar usuarios de tipo Usuario Tienda',
           });
         }
-        if (currentRole === 'cst_user' && existingUser[0].role !== 'store_user') {
+        if (currentRole === 'cst_user' && (existingUser[0].role !== 'store_user' || newRole !== 'store_user')) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Solo puedes editar usuarios de tipo Usuario Tienda',
           });
         }
-        if (hasCommercialScope(currentRole) && existingUser[0].role !== 'supplier_user') {
+        if (hasCommercialScope(currentRole) && (existingUser[0].role !== 'supplier_user' || newRole !== 'supplier_user')) {
           throw new TRPCError({
             code: 'FORBIDDEN',
             message: 'Solo puedes editar usuarios de tipo Usuario Proveedor',
@@ -680,7 +697,6 @@ export const userRouter = router({
         }
 
         // Validar campos obligatorios según nuevo rol
-        const newRole = updateData.role ?? existingUser[0].role;
         const newStoreCode = updateData.assignedStoreCode !== undefined
           ? updateData.assignedStoreCode
           : existingUser[0].assignedStoreCode;

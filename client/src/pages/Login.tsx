@@ -3,6 +3,7 @@ import { trpc } from '@/lib/trpc';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Loader2, Eye, EyeOff } from 'lucide-react';
+import { getRoleHomePath } from '@shared/roleAccess';
 
 export default function Login() {
   const [email, setEmail]           = useState('');
@@ -11,9 +12,9 @@ export default function Login() {
   const [error, setError]           = useState('');
 
   const loginMutation = trpc.auth.login.useMutation({
-    onSuccess: () => {
+    onSuccess: (data) => {
       setError('');
-      window.location.href = '/';
+      window.location.href = getRoleHomePath(data.user.role);
     },
     onError: (err) => {
       setError(err.message || 'Credenciales incorrectas. Intenta nuevamente.');

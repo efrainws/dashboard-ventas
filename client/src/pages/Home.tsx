@@ -1,4 +1,4 @@
-import { Link } from "wouter";
+import { Link, Redirect } from "wouter";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,10 +19,12 @@ import {
   Users,
 } from "lucide-react";
 import { getLoginUrl } from "@/const";
+import { CASHIER_COORDINATOR_ROLE, getRoleHomePath, isCashierCoordinator } from "@shared/roleAccess";
 
 const roleLabels: Record<string, string> = {
   system_specialist: "Especialista de Sistemas",
   operations_specialist: "Especialista de Operaciones",
+  [CASHIER_COORDINATOR_ROLE]: "Coordinador de Caja",
   cst_user: "Usuario CST",
   commercial_specialist: "Especialista Comercial",
   management_user: "Gerencia",
@@ -127,6 +129,10 @@ export default function Home() {
         <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Cargando" />
       </div>
     );
+  }
+
+  if (isCashierCoordinator(user?.role)) {
+    return <Redirect to={getRoleHomePath(user?.role)} />;
   }
 
   if (!isAuthenticated) {

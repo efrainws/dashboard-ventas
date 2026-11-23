@@ -28,3 +28,48 @@ export const SHELF_REASSIGN_ROLES = [
 export function canReassignShelfProducts(role: string | null | undefined): boolean {
   return SHELF_REASSIGN_ROLES.includes(role as typeof SHELF_REASSIGN_ROLES[number]);
 }
+
+/** Coordinación de caja no hereda permisos comerciales ni administrativos. */
+export const CASHIER_COORDINATOR_ROLE = "cashier_coordinator" as const;
+
+export function isCashierCoordinator(role: string | null | undefined): boolean {
+  return role === CASHIER_COORDINATOR_ROLE;
+}
+
+export const CASHIER_OPERATION_MODULES = [
+  "identified-transactions",
+  "credit-notes",
+] as const;
+
+const CASHIER_OPERATION_QUERIES = new Set([
+  "sales.getIdentifiedTransactions",
+  "sales.getIdentifiedTransactionsByCashier",
+  "sales.getCreditNotes",
+  "sales.getCreditNotesByCashier",
+  "sales.getCreditNoteTransactionsByCashier",
+  "sales.getTransactionDetail",
+]);
+
+export function isCashierOperationQuery(path: string): boolean {
+  return CASHIER_OPERATION_QUERIES.has(path);
+}
+
+/** Deny-by-default: validar ruta RPC completa Y tipo antes de procesar input. */
+export function canCashierCoordinatorCallProcedure(path: string, type: string): boolean {
+  if (type === "query") {
+    return isCashierOperationQuery(path) || path === "tickets.list" || path === "tickets.getById";
+  }
+  return type === "mutation" && path === "tickets.create";
+}
+
+export function canCashierCoordinatorReportModule(module: string): boolean {
+  return CASHIER_OPERATION_MODULES.includes(module as typeof CASHIER_OPERATION_MODULES[number]);
+}
+
+export function canCashierCoordinatorAccessPath(path: string): boolean {
+  return path === "/identified-transactions" || path === "/credit-notes" || path === "/tickets";
+}
+
+export function getRoleHomePath(role: string | null | undefined): string {
+  return isCashierCoordinator(role) ? "/identified-transactions" : "/";
+}

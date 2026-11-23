@@ -38,7 +38,7 @@ import {
 } from "lucide-react";
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
-import { hasCommercialScope } from "@shared/roleAccess";
+import { getRoleHomePath, hasCommercialScope, isCashierCoordinator } from "@shared/roleAccess";
 import {
   buildTemporalNavigationHref,
   type SalesTemporalPageId,
@@ -66,6 +66,9 @@ export function NavigationMenu() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [salesExpanded, setSalesExpanded] = useState(false);
   const [opsExpanded, setOpsExpanded] = useState(false);
+  const isCoordinator = isCashierCoordinator(user?.role);
+  const homePath = getRoleHomePath(user?.role);
+  const ticketsLabel = isCoordinator ? "Mis tickets" : "Tickets";
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -83,7 +86,7 @@ export function NavigationMenu() {
   }, [location]);
 
   const { data: openTicketCount } = trpc.tickets.countOpen.useQuery(undefined, {
-    enabled: isAuthenticated && user?.role === "system_specialist",
+    enabled: isAuthenticated && !isCoordinator && user?.role === "system_specialist",
     refetchInterval: 60_000,
   });
 
@@ -135,16 +138,16 @@ export function NavigationMenu() {
       <nav className="sticky top-0 z-50 border-b border-border bg-[var(--surface-page)]">
       <div className="container flex h-[4.5rem] items-center justify-between">
         {/* Logo */}
-        <Link href="/" className="flex items-center space-x-2" onClick={closeMobile}>
+        <Link href={homePath} className="flex items-center space-x-2" onClick={closeMobile}>
           <img src={logoSrc} alt="Flora & Fauna" className="h-7 w-auto" />
         </Link>
 
         {/* ── DESKTOP NAV (md+) ── */}
         <div className="hidden md:flex items-stretch self-stretch">
           <Link
-            href="/"
+            href={homePath}
             className={`flex items-center space-x-2 border-b-2 px-4 font-heading text-xs font-bold uppercase tracking-[0.1em] transition-colors hover:text-primary ${
-              isActive("/") ? "border-primary text-primary" : "border-transparent text-muted-foreground"
+              isActive(homePath) ? "border-primary text-primary" : "border-transparent text-muted-foreground"
             }`}
           >
             <Home className="h-4 w-4" />
@@ -152,6 +155,7 @@ export function NavigationMenu() {
           </Link>
 
           {/* Dropdown Ventas */}
+          {!isCoordinator && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button
@@ -214,6 +218,7 @@ export function NavigationMenu() {
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
+          )}
 
           {/* Dropdown Indicadores de Operación — oculto para own_brand_user */}
           {user?.role !== "own_brand_user" && (
@@ -259,8 +264,8 @@ export function NavigationMenu() {
             }`}
           >
             <Ticket className="h-4 w-4" />
-            <span>Tickets</span>
-            {openTicketCount !== undefined && openTicketCount > 0 && (
+            <span>{ticketsLabel}</span>
+            {!isCoordinator && openTicketCount !== undefined && openTicketCount > 0 && (
               <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">
                 {openTicketCount > 99 ? "99+" : openTicketCount}
               </span>
@@ -268,7 +273,7 @@ export function NavigationMenu() {
           </Link>
 
           {/* Portales Adicionales — especialistas, Gerencia, admin y Marca Propia */}
-          {(["system_specialist", "admin", "own_brand_user"].includes(user?.role as string) || hasCommercialScope(user?.role)) && (
+          {!isCoordinator && (["system_specialist", "admin", "own_brand_user"].includes(user?.role as string) || hasCommercialScope(user?.role)) && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -337,6 +342,7 @@ export function NavigationMenu() {
                   <p className="text-xs text-muted-foreground">
                     {user?.role === 'system_specialist' ? 'Especialista de Sistemas'
                       : user?.role === 'operations_specialist' ? 'Especialista de Operaciones'
+                      : isCoordinator ? 'Coordinador de Caja'
                       : user?.role === 'cst_user' ? 'Usuario CST'
                       : user?.role === 'commercial_specialist' ? 'Especialista Comercial'
                       : user?.role === 'management_user' ? 'Gerencia'
@@ -349,7 +355,7 @@ export function NavigationMenu() {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               {/* Gestión de Usuarios — system_specialist, operations_specialist y cst_user */}
-              {(["system_specialist", "operations_specialist", "cst_user"].includes(user?.role as string)) && (
+              {!isCoordinator && (["system_specialist", "operations_specialist", "cst_user"].includes(user?.role as string)) && (
                 <DropdownMenuItem asChild>
                   <Link href="/admin/users" className="flex items-center w-full cursor-pointer">
                     <Users className="mr-2 h-4 w-4" />
@@ -358,7 +364,7 @@ export function NavigationMenu() {
                 </DropdownMenuItem>
               )}
               {/* Conexiones DB — solo system_specialist */}
-              {user?.role === "system_specialist" && (
+              {!isCoordinator && user?.role === "system_specialist" && (
                 <DropdownMenuItem asChild>
                   <Link href="/admin/db-connections" className="flex items-center w-full cursor-pointer">
                     <Database className="mr-2 h-4 w-4" />
@@ -392,10 +398,10 @@ export function NavigationMenu() {
 
             {/* Inicio */}
             <Link
-              href="/"
+              href={homePath}
               onClick={closeMobile}
               className={`flex items-center space-x-3 px-3 py-2.5 rounded-md text-sm font-medium transition-colors ${
-                isActive("/")
+                isActive(homePath)
                   ? "bg-primary/10 text-primary"
                   : "text-foreground hover:bg-muted"
               }`}
@@ -405,6 +411,7 @@ export function NavigationMenu() {
             </Link>
 
             {/* Ventas — sección expandible */}
+            {!isCoordinator && (
             <div>
               <button
                 onClick={() => setSalesExpanded((prev) => !prev)}
@@ -514,6 +521,7 @@ export function NavigationMenu() {
                 </div>
               )}
             </div>
+            )}
 
             {/* Indicadores de Operación — sección expandible móvil — oculto para own_brand_user */}
             {user?.role !== "own_brand_user" && (
@@ -579,9 +587,9 @@ export function NavigationMenu() {
             >
               <span className="flex items-center space-x-3">
                 <Ticket className="h-4 w-4 shrink-0" />
-                <span>Tickets</span>
+                <span>{ticketsLabel}</span>
               </span>
-              {openTicketCount !== undefined && openTicketCount > 0 && (
+              {!isCoordinator && openTicketCount !== undefined && openTicketCount > 0 && (
                 <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-bold text-white">
                   {openTicketCount > 99 ? "99+" : openTicketCount}
                 </span>
@@ -589,7 +597,7 @@ export function NavigationMenu() {
             </Link>
 
             {/* Usuarios — system_specialist y operations_specialist */}
-            {(["system_specialist", "operations_specialist"].includes(user?.role as string)) && (
+            {!isCoordinator && (["system_specialist", "operations_specialist"].includes(user?.role as string)) && (
               <Link
                 href="/admin/users"
                 onClick={closeMobile}
@@ -605,7 +613,7 @@ export function NavigationMenu() {
             )}
 
             {/* Portales Adicionales — especialistas, Gerencia, admin y Marca Propia */}
-            {(["system_specialist", "admin", "own_brand_user"].includes(user?.role as string) || hasCommercialScope(user?.role)) && (
+            {!isCoordinator && (["system_specialist", "admin", "own_brand_user"].includes(user?.role as string) || hasCommercialScope(user?.role)) && (
               <>
                 <div className="px-3 pt-2 pb-1">
                   <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
@@ -662,7 +670,7 @@ export function NavigationMenu() {
             )}
 
             {/* Gestión de Usuarios (mobile) — system_specialist, operations_specialist y cst_user */}
-            {(["system_specialist", "operations_specialist", "cst_user"].includes(user?.role as string)) && (
+            {!isCoordinator && (["system_specialist", "operations_specialist", "cst_user"].includes(user?.role as string)) && (
               <Link
                 href="/admin/users"
                 onClick={closeMobile}
@@ -678,7 +686,7 @@ export function NavigationMenu() {
             )}
 
             {/* Conexiones DB (mobile) — solo system_specialist */}
-            {user?.role === "system_specialist" && (
+            {!isCoordinator && user?.role === "system_specialist" && (
               <Link
                 href="/admin/db-connections"
                 onClick={closeMobile}
@@ -703,6 +711,7 @@ export function NavigationMenu() {
                   <span className="text-xs">
                     {user?.role === 'system_specialist' ? 'Especialista de Sistemas'
                       : user?.role === 'operations_specialist' ? 'Especialista de Operaciones'
+                      : isCoordinator ? 'Coordinador de Caja'
                       : user?.role === 'cst_user' ? 'Usuario CST'
                       : user?.role === 'commercial_specialist' ? 'Especialista Comercial'
                       : user?.role === 'management_user' ? 'Gerencia'

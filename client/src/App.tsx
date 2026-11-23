@@ -1,7 +1,7 @@
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/NotFound";
-import { Route, Switch, Redirect } from "wouter";
+import { Route, Switch, Redirect, useLocation } from "wouter";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import { FiltersProvider } from "./contexts/FiltersContext";
@@ -33,7 +33,12 @@ import CreditNotes from "./pages/CreditNotes";
 import TopCustomers from "./pages/TopCustomers";
 import SalesByShelf from "./pages/SalesByShelf";
 import SalesByCategoryAnalysis from "./pages/SalesByCategoryAnalysis";
-import { hasCommercialScope } from "@shared/roleAccess";
+import {
+  canCashierCoordinatorAccessPath,
+  getRoleHomePath,
+  hasCommercialScope,
+  isCashierCoordinator,
+} from "@shared/roleAccess";
 
 type RouteGuard = "no_supplier" | "no_own_brand" | "managers_only" | "system_specialist_only" | "system_specialist_strict" | "own_brand_only";
 
@@ -124,7 +129,29 @@ function ProtectedRoute({
 }
 
 function Router() {
+  const { user, loading } = useAuth();
+  const [location] = useLocation();
+  const isCoordinator = isCashierCoordinator(user?.role);
+  // Solo las rutas públicas reales de onboarding quedan fuera de la allowlist.
+  const isOnboardingPath = location === "/login" || /^\/activate\/[^/]+$/.test(location);
+
+  // Resolver la sesión ANTES de montar páginas, incluso rutas sin ProtectedRoute.
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center" role="status">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" aria-label="Cargando" />
+        <span className="ml-2 text-lg font-medium">Verificando autenticación...</span>
+      </div>
+    );
+  }
+
+  if (isCoordinator && !isOnboardingPath && !canCashierCoordinatorAccessPath(location)) {
+    return <Redirect to={getRoleHomePath(user?.role)} />;
+  }
+
   return (
+    <>
+    {!isCoordinator && <TrialPopup />}
     <Switch>
       <Route path="/login" component={Login} />
       <Route path="/activate/:token" component={ActivateAccount} />
@@ -217,6 +244,7 @@ function Router() {
       {/* Final fallback route */}
       <Route component={NotFound} />
     </Switch>
+    </>
   );
 }
 
@@ -228,7 +256,6 @@ function App() {
           <IgvProvider>
             <TooltipProvider>
               <Toaster />
-              <TrialPopup />
               <Router />
             </TooltipProvider>
           </IgvProvider>

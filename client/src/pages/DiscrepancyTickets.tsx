@@ -30,20 +30,31 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import {
   AlertTriangle,
+  CalendarDays,
   CheckCircle2,
   Clock,
   Loader2,
   RefreshCw,
+  Store,
   X,
   XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
+import { isCashierCoordinator } from "@shared/roleAccess";
+
+const INDICATOR_MODULE_LABELS: Record<string, string> = {
+  "identified-transactions": "Transacciones Identificadas",
+  "credit-notes": "Notas de Crédito",
+};
 
 const MODULE_LABELS: Record<string, string> = {
   "sales-by-category": "Análisis General",
   "hourly-analysis": "Análisis por Horas",
   "sales-vs-target": "Ventas vs Meta",
+  ...INDICATOR_MODULE_LABELS,
 };
+
+const TICKETS_PAGE_SIZE = 100;
 
 const STATUS_CONFIG: Record<
   string,
@@ -95,18 +106,22 @@ function formatAmount(n: number | null | undefined) {
 }
 
 export default function DiscrepancyTickets() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const isCoordinator = isCashierCoordinator(user?.role);
+  const moduleOptions = isCoordinator ? INDICATOR_MODULE_LABELS : MODULE_LABELS;
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [moduleFilter, setModuleFilter] = useState<string>("all");
+  const [offset, setOffset] = useState(0);
   const [selectedTicket, setSelectedTicket] = useState<number | null>(null);
   const [newStatus, setNewStatus] = useState<string>("");
   const [resolutionNotes, setResolutionNotes] = useState("");
 
-  const { data: tickets, isLoading, refetch } = trpc.tickets.list.useQuery({
+  const { data: tickets, isLoading, isFetching, error, refetch } = trpc.tickets.list.useQuery({
     status: statusFilter !== "all" ? (statusFilter as any) : undefined,
     module: moduleFilter !== "all" ? moduleFilter : undefined,
-    limit: 100,
-  });
+    limit: TICKETS_PAGE_SIZE,
+    offset,
+  }, { enabled: !loading && !!user });
 
   const updateStatus = trpc.tickets.updateStatus.useMutation({
     onSuccess: () => {
@@ -123,6 +138,11 @@ export default function DiscrepancyTickets() {
   const inReviewTickets = tickets?.filter((t) => t.status === "in_review").length ?? 0;
 
   const selectedTicketData = tickets?.find((t) => t.id === selectedTicket);
+  const hasNextPage = (tickets?.length ?? 0) === TICKETS_PAGE_SIZE;
+  const changePage = (nextOffset: number) => {
+    setSelectedTicket(null);
+    setOffset(nextOffset);
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -133,13 +153,15 @@ export default function DiscrepancyTickets() {
         <div className="flex items-start justify-between">
           <div>
             <h1 className="text-2xl font-bold tracking-tight">
-              Tickets de Discrepancias
+              {isCoordinator ? "Mis tickets" : "Tickets de Discrepancias"}
             </h1>
             <p className="text-muted-foreground mt-1">
-              Reportes de diferencias entre el dashboard y las fuentes de los analistas
+              {isCoordinator
+                ? "Solo se muestran los tickets que tú has creado."
+                : "Reportes de diferencias entre el dashboard y las fuentes de los analistas"}
             </p>
           </div>
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
             Actualizar
           </Button>
@@ -166,6 +188,10 @@ export default function DiscrepancyTickets() {
           ))}
         </div>
 
+        <p className="text-xs text-muted-foreground">
+          Los indicadores de estado corresponden a los tickets de esta página.
+        </p>
+
         {/* Filtros */}
         <Card>
           <CardHeader>
@@ -181,7 +207,7 @@ export default function DiscrepancyTickets() {
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => { setStatusFilter("all"); setModuleFilter("all"); }}
+                onClick={() => { setStatusFilter("all"); setModuleFilter("all"); changePage(0); }}
               >
                 <X className="mr-2 h-4 w-4" />
                 Limpiar Filtros
@@ -190,8 +216,8 @@ export default function DiscrepancyTickets() {
           </CardHeader>
           <CardContent>
             <div className="grid gap-4 md:grid-cols-2">
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-40">
+          <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); changePage(0); }}>
+            <SelectTrigger className="w-40" aria-label="Filtrar por estado">
               <SelectValue placeholder="Estado" />
             </SelectTrigger>
             <SelectContent>
@@ -203,15 +229,15 @@ export default function DiscrepancyTickets() {
             </SelectContent>
           </Select>
 
-          <Select value={moduleFilter} onValueChange={setModuleFilter}>
-            <SelectTrigger className="w-52">
+          <Select value={moduleFilter} onValueChange={(value) => { setModuleFilter(value); changePage(0); }}>
+            <SelectTrigger className="w-full" aria-label="Filtrar por módulo">
               <SelectValue placeholder="Módulo" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all"><span>Todos los módulos</span></SelectItem>
-              <SelectItem value="sales-by-category"><span>Análisis General</span></SelectItem>
-              <SelectItem value="hourly-analysis"><span>Análisis por Horas</span></SelectItem>
-              <SelectItem value="sales-vs-target"><span>Ventas vs Meta</span></SelectItem>
+              <SelectItem value="all"><span>{isCoordinator ? "Todos los indicadores" : "Todos los módulos"}</span></SelectItem>
+              {Object.entries(moduleOptions).map(([module, label]) => (
+                <SelectItem key={module} value={module}><span>{label}</span></SelectItem>
+              ))}
             </SelectContent>
           </Select>
             </div>
@@ -219,18 +245,29 @@ export default function DiscrepancyTickets() {
         </Card>
 
         {/* Ticket list */}
-        {isLoading ? (
-          <div className="flex items-center justify-center py-16">
+        {loading || isLoading ? (
+          <div className="flex items-center justify-center py-16" role="status" aria-label="Cargando tickets">
             <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : error ? (
+          <div className="py-16 text-center text-destructive" role="alert">
+            <p>No pudimos cargar los tickets. Intenta nuevamente.</p>
+            <Button variant="outline" className="mt-4" onClick={() => refetch()} disabled={isFetching}>
+              Reintentar
+            </Button>
           </div>
         ) : !tickets?.length ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-muted-foreground">
             <CheckCircle2 className="h-10 w-10 mb-3 opacity-30" />
             <p className="font-medium">No hay tickets</p>
             <p className="text-sm">
-              {statusFilter !== "all" || moduleFilter !== "all"
-                ? "Prueba cambiando los filtros"
-                : "Los analistas pueden reportar discrepancias desde los dashboards"}
+              {offset > 0
+                ? "Llegaste al final del listado. Puedes volver a la página anterior."
+                : statusFilter !== "all" || moduleFilter !== "all"
+                  ? "Prueba cambiando los filtros"
+                  : isCoordinator
+                    ? "Puedes reportar discrepancias desde Transacciones Identificadas y Notas de Crédito."
+                    : "Los analistas pueden reportar discrepancias desde los dashboards"}
             </p>
           </div>
         ) : (
@@ -274,12 +311,16 @@ export default function DiscrepancyTickets() {
                         </div>
                         <p className="mt-1.5 text-sm line-clamp-2">{ticket.description}</p>
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span>
-                            📅 {formatDate(ticket.dateFrom)}
+                          <span className="inline-flex items-center gap-1">
+                            <CalendarDays className="h-3 w-3" aria-hidden="true" />
+                            {formatDate(ticket.dateFrom)}
                             {ticket.dateFrom !== ticket.dateTo &&
                               ` → ${formatDate(ticket.dateTo)}`}
                           </span>
-                          <span>🏪 {ticket.storeName}</span>
+                          <span className="inline-flex items-center gap-1">
+                            <Store className="h-3 w-3" aria-hidden="true" />
+                            {ticket.storeName}
+                          </span>
                           {ticket.dashboardAmount !== null && (
                             <span>
                               Dashboard: {formatAmount(ticket.dashboardAmount)}
@@ -320,6 +361,20 @@ export default function DiscrepancyTickets() {
             })}
           </div>
         )}
+
+        <nav className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4" aria-label="Paginación de tickets">
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            Página {Math.floor(offset / TICKETS_PAGE_SIZE) + 1} · {tickets?.length ?? 0} {tickets?.length === 1 ? "ticket" : "tickets"}
+          </p>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" disabled={offset === 0 || isFetching || loading} onClick={() => changePage(Math.max(0, offset - TICKETS_PAGE_SIZE))}>
+              Anterior
+            </Button>
+            <Button variant="outline" size="sm" disabled={!hasNextPage || isFetching || loading || !!error} onClick={() => changePage(offset + TICKETS_PAGE_SIZE)}>
+              Siguiente
+            </Button>
+          </div>
+        </nav>
       </div>
 
       {/* Ticket detail / update dialog */}

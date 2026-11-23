@@ -50,6 +50,7 @@ import {
   Store,
   Briefcase,
   Package,
+  WalletCards,
   Search,
   Send,
   X,
@@ -61,7 +62,7 @@ import { AlertBanner } from '@/components/AlertBanner';
 import { hasCommercialScope } from '@shared/roleAccess';
 
 // ─── Tipos de rol ─────────────────────────────────────────────────────────────
-type UserRole = 'system_specialist' | 'operations_specialist' | 'cst_user' | 'commercial_specialist' | 'management_user' | 'store_user' | 'supplier_user' | 'own_brand_user';
+type UserRole = 'system_specialist' | 'operations_specialist' | 'cst_user' | 'commercial_specialist' | 'management_user' | 'store_user' | 'supplier_user' | 'own_brand_user' | 'cashier_coordinator';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   system_specialist: 'Especialista de Sistemas',
@@ -72,6 +73,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
   store_user: 'Usuario Tienda',
   supplier_user: 'Usuario Proveedor',
   own_brand_user: 'Usuario Marca Propia',
+  cashier_coordinator: 'Coordinador de Caja',
 };
 
 /**
@@ -81,7 +83,7 @@ const ROLE_LABELS: Record<UserRole, string> = {
  * - commercial_specialist / management_user → ninguno (usan Administración de Proveedores)
  */
 const CREATABLE_ROLES: Record<UserRole, UserRole[]> = {
-  system_specialist: ['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'own_brand_user'],
+  system_specialist: ['system_specialist', 'operations_specialist', 'cst_user', 'commercial_specialist', 'management_user', 'store_user', 'own_brand_user', 'cashier_coordinator'],
   operations_specialist: ['store_user'],
   cst_user: ['store_user'],
   commercial_specialist: [],
@@ -89,6 +91,7 @@ const CREATABLE_ROLES: Record<UserRole, UserRole[]> = {
   store_user: [],
   supplier_user: [],
   own_brand_user: [],
+  cashier_coordinator: [],
 };
 
 type User = {
@@ -292,6 +295,17 @@ export default function UserManagement() {
     return false;
   };
 
+  // Esta página mantiene su alcance actual: Sistemas, Operaciones y CST.
+  // El Coordinador de Caja no es un gestor. Redirigir fuera del render.
+  const canAccessUserManagement = currentRole === 'system_specialist'
+    || currentRole === 'operations_specialist'
+    || currentRole === 'cst_user';
+  useEffect(() => {
+    if (!authLoading && (!currentUser || !canAccessUserManagement)) {
+      setLocation('/');
+    }
+  }, [authLoading, currentUser, canAccessUserManagement, setLocation]);
+
   // Verificar permisos — solo gestores pueden acceder
   if (authLoading) {
     return (
@@ -301,8 +315,7 @@ export default function UserManagement() {
     );
   }
 
-  if (!currentUser || currentRole === 'store_user' || currentRole === 'supplier_user' || hasCommercialScope(currentRole) || currentRole === 'own_brand_user') {
-    setLocation('/');
+  if (!currentUser || !canAccessUserManagement) {
     return null;
   }
 
@@ -462,6 +475,7 @@ export default function UserManagement() {
     if (role === 'cst_user') return <UserIcon className="h-4 w-4 text-muted-foreground" />;
     if (hasCommercialScope(role)) return <Briefcase className="h-4 w-4 text-muted-foreground" />;
     if (role === 'supplier_user') return <Package className="h-4 w-4 text-muted-foreground" />;
+    if (role === 'cashier_coordinator') return <WalletCards aria-hidden="true" className="h-4 w-4 text-muted-foreground" />;
     return <Store className="h-4 w-4 text-muted-foreground" />;
   };
 
@@ -938,7 +952,7 @@ export default function UserManagement() {
                     setSupplierSearchInput('');
                     setSupplierSearch('');
                   }}
-                  disabled={currentRole === 'cst_user'}
+                  disabled={currentRole !== 'system_specialist'}
                 >
                   <SelectTrigger id="role">
                     <SelectValue />

@@ -51,6 +51,13 @@ describe("Rol Gerencia", () => {
 
     for (const file of protectedSources) {
       const content = source(file);
+      if (file === "server/salesRouter.ts") {
+        // La paridad de lectura es transversal; la de reasignación también está centralizada.
+        expect(content).toContain("salesDataProcedure");
+        expect(content).toContain("canReassignShelfProducts");
+        expect(source("server/_core/trpc.ts")).toContain("'management_user'");
+        continue;
+      }
       expect(
         content.includes("management_user") || content.includes("hasCommercialScope") || content.includes("hasCommercialOrSystemScope"),
         file,

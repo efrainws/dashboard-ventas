@@ -1,6 +1,7 @@
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
 import { protectedProcedure, router } from "./_core/trpc";
+import { canCashierCoordinatorReportModule, isCashierCoordinator } from "../shared/roleAccess";
 import { notifyOwner } from "./_core/notification";
 import {
   createDiscrepancyTicket,
@@ -35,6 +36,13 @@ export const ticketsRouter = router({
       })
     )
     .mutation(async ({ input, ctx }) => {
+      if (isCashierCoordinator(ctx.user.role) && !canCashierCoordinatorReportModule(input.module)) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: "Solo puedes reportar discrepancias de Transacciones identificadas y Notas de crédito.",
+        });
+      }
+
       const difference =
         input.analystAmount !== undefined && input.dashboardAmount !== undefined
           ? input.analystAmount - input.dashboardAmount
@@ -63,6 +71,8 @@ export const ticketsRouter = router({
         "sales-by-category": "Análisis por Categorías",
         "hourly-analysis": "Análisis por Horas",
         "sales-vs-target": "Ventas vs Meta",
+        "identified-transactions": "Transacciones identificadas",
+        "credit-notes": "Notas de crédito",
       };
       const moduleLabel = moduleLabels[input.module] ?? input.module;
       const priorityLabels: Record<string, string> = {
@@ -121,8 +131,8 @@ export const ticketsRouter = router({
       z.object({
         status: z.enum(["open", "in_review", "resolved", "closed"]).optional(),
         module: z.string().optional(),
-        limit: z.number().min(1).max(200).default(50),
-        offset: z.number().min(0).default(0),
+        limit: z.number().int().min(1).max(200).default(50),
+        offset: z.number().int().min(0).default(0),
       })
     )
     .query(async ({ input, ctx }) => {
@@ -131,9 +141,10 @@ export const ticketsRouter = router({
         module: input.module,
         limit: input.limit,
         offset: input.offset,
+        reportedById: ctx.user.role === "system_specialist" ? undefined : ctx.user.id,
       });
 
-      // system_specialist ve todos los tickets; cst_user y store_user solo los suyos
+      // El filtro de autor ya se aplica en SQL antes de LIMIT/OFFSET.
       const filtered =
         ctx.user.role === "system_specialist"
           ? tickets

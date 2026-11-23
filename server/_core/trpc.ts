@@ -2,6 +2,7 @@ import { NOT_ADMIN_ERR_MSG, UNAUTHED_ERR_MSG } from '@shared/const';
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import type { TrpcContext } from "./context";
+import { canCashierCoordinatorCallProcedure, isCashierCoordinator, isCashierOperationQuery } from "../../shared/roleAccess";
 
 type SalesScopeUser = {
   role: string | null;
@@ -31,6 +32,13 @@ const requireUser = t.middleware(async opts => {
 
   if (!ctx.user) {
     throw new TRPCError({ code: "UNAUTHORIZED", message: UNAUTHED_ERR_MSG });
+  }
+
+  if (isCashierCoordinator(ctx.user.role) && !canCashierCoordinatorCallProcedure(opts.path, opts.type)) {
+    throw new TRPCError({
+      code: "FORBIDDEN",
+      message: "Tu perfil solo permite indicadores de operación y tus propios tickets.",
+    });
   }
 
   return next({
@@ -71,21 +79,32 @@ export function applySalesStoreScope(input: unknown, user: SalesScopeUser) {
   };
 }
 
-const requireSalesDashboardAccess = t.middleware(async ({ ctx, input, next }) => {
+const requireSalesDashboardAccess = t.middleware(async ({ ctx, input, next, path, getRawInput }) => {
   if (!ctx.user) {
     throw new TRPCError({ code: 'UNAUTHORIZED', message: UNAUTHED_ERR_MSG });
   }
 
-  if (!SALES_DASHBOARD_ROLES.has(ctx.user.role)) {
+  // El nuevo rol NO se añade al conjunto global de ventas: solo seis lecturas auditadas.
+  const coordinatorOperation = isCashierCoordinator(ctx.user.role) && isCashierOperationQuery(path);
+  if (!SALES_DASHBOARD_ROLES.has(ctx.user.role) && !coordinatorOperation) {
     throw new TRPCError({
       code: 'FORBIDDEN',
       message: 'No tienes acceso a los datos del dashboard de ventas.',
     });
   }
 
+  // tRPC vuelve a leer getRawInput() en cada parser y parsedInput tiene prioridad
+  // sobre opts.input. Sustituir también la fuente cruda evita un bypass de tienda.
+  if (ctx.user.role === 'store_user') {
+    const scopedInput = applySalesStoreScope(await getRawInput(), ctx.user);
+    return next({
+      getRawInput: async () => scopedInput,
+    });
+  }
+
   return next({
     ctx: { ...ctx, user: ctx.user },
-    input: applySalesStoreScope(input, ctx.user),
+    input,
   });
 });
 
