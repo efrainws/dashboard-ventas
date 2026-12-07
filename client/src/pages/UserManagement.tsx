@@ -1,14 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useMemo, useReducer } from 'react';
 import { trpc } from '@/lib/trpc';
 import { Button } from '@/components/ui/button';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
+import { UserManagementTable } from '@/components/users/UserManagementTable';
+import { buildUserListInput, canAccessUserManagement, canManageTarget, canQueryUserManagement, getSelectableUserRoles, getUserPageRange, INITIAL_USER_LIST_STATE, USER_ROLE_LABELS as ROLE_LABELS, userListReducer, type ManagedUser as User, type UserPageSize, type UserRole } from '@/lib/userManagement';
 import {
   Dialog,
   DialogContent,
@@ -41,40 +35,17 @@ import { useLocation } from 'wouter';
 import {
   Loader2,
   UserPlus,
-  Pencil,
-  Trash2,
-  Key,
-  Shield,
-  User as UserIcon,
   Mail,
-  Store,
-  Briefcase,
-  Package,
-  WalletCards,
   Search,
   Send,
   X,
+  ChevronLeft,
+  ChevronRight,
 } from 'lucide-react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { toast as showToast } from 'sonner';
 import { NavigationMenu } from '@/components/NavigationMenu';
 import { AlertBanner } from '@/components/AlertBanner';
-import { hasCommercialScope } from '@shared/roleAccess';
-
-// ─── Tipos de rol ─────────────────────────────────────────────────────────────
-type UserRole = 'system_specialist' | 'operations_specialist' | 'cst_user' | 'commercial_specialist' | 'management_user' | 'store_user' | 'supplier_user' | 'own_brand_user' | 'cashier_coordinator';
-
-const ROLE_LABELS: Record<UserRole, string> = {
-  system_specialist: 'Especialista de Sistemas',
-  operations_specialist: 'Especialista de Operaciones',
-  cst_user: 'Usuario CST',
-  commercial_specialist: 'Especialista Comercial',
-  management_user: 'Gerencia',
-  store_user: 'Usuario Tienda',
-  supplier_user: 'Usuario Proveedor',
-  own_brand_user: 'Usuario Marca Propia',
-  cashier_coordinator: 'Coordinador de Caja',
-};
 
 /**
  * Roles que cada tipo de usuario puede crear:
@@ -94,31 +65,32 @@ const CREATABLE_ROLES: Record<UserRole, UserRole[]> = {
   cashier_coordinator: [],
 };
 
-type User = {
-  id: number;
-  username: string | null;
-  name: string | null;
-  email: string | null;
-  role: UserRole;
-  assignedStoreCode: string | null;
-  assignedSupplierId: string | null;
-  supplierName: string | null;
-  loginMethod: string | null;
-  createdAt: Date;
-  updatedAt: Date;
-  lastSignedIn: Date;
-};
-
 type DialogMode = 'create' | 'edit' | 'password' | null;
 
 export default function UserManagement() {
   const { user: currentUser, loading: authLoading } = useAuth();
   const [, setLocation] = useLocation();
+  const hasAccess = canAccessUserManagement(currentUser?.role);
+
+  useEffect(() => {
+    if (!authLoading && (!currentUser || !hasAccess)) setLocation('/');
+  }, [authLoading, currentUser, hasAccess, setLocation]);
+
+  if (authLoading) {
+    return <div role="status" aria-label="Cargando sesión" className="min-h-screen flex items-center justify-center bg-background"><Loader2 aria-hidden="true" className="h-8 w-8 animate-spin motion-reduce:animate-none text-foreground" /></div>;
+  }
+  if (!currentUser || !hasAccess) return null;
+
+  // Remontar al cambiar identidad/rol fuerza la consulta fresca y cierra diálogos anteriores.
+  return <UserManagementContent key={`${currentUser.id}:${currentUser.role}`} currentUser={currentUser} />;
+}
+
+function UserManagementContent({ currentUser }: { currentUser: NonNullable<ReturnType<typeof useAuth>['user']> }) {
   const utils = trpc.useUtils();
 
   const [dialogMode, setDialogMode] = useState<DialogMode>(null);
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
-  const [deleteUserId, setDeleteUserId] = useState<number | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [supplierSearch, setSupplierSearch] = useState('');
   const [supplierSearchInput, setSupplierSearchInput] = useState('');
   const [showDomainNoticePreview, setShowDomainNoticePreview] = useState(false);
@@ -129,9 +101,12 @@ export default function UserManagement() {
   const [activationResendTarget, setActivationResendTarget] = useState<User | null>(null);
   const [resetPasswordOnActivation, setResetPasswordOnActivation] = useState(false);
 
-  const currentRole = currentUser?.role as UserRole | undefined;
-  const [roleFilter, setRoleFilter] = useState<UserRole | 'all'>('all');
-  const [storeFilter, setStoreFilter] = useState('all');
+  const currentRole = currentUser.role as UserRole;
+  const queriesEnabled = canQueryUserManagement(currentRole, false);
+  const [listState, dispatchList] = useReducer(userListReducer, INITIAL_USER_LIST_STATE);
+  const [nameInput, setNameInput] = useState('');
+  const [emailInput, setEmailInput] = useState('');
+  const searchPending = nameInput.trim() !== listState.name || emailInput.trim() !== listState.email;
 
   const [formData, setFormData] = useState({
     username: '',
@@ -146,22 +121,40 @@ export default function UserManagement() {
     notifyUser: true,
   });
 
-  const userListInput = useMemo(() => ({
-    ...(roleFilter !== 'all' ? { role: roleFilter } : {}),
-    ...(storeFilter !== 'all' ? { assignedStoreCode: storeFilter } : {}),
-  }), [roleFilter, storeFilter]);
+  const userListInput = useMemo(() => buildUserListInput(listState), [listState]);
 
   // Queries
-  const { data: usersData, isLoading: usersLoading } = trpc.users.listUsers.useQuery(userListInput);
-  const { data: branchesData } = trpc.users.getBranches.useQuery();
-  const { data: suppliersData, isLoading: suppliersLoading } = trpc.users.getSuppliers.useQuery(
-    { search: supplierSearch },
-    { enabled: formData.role === 'supplier_user' }
-  );
-  const domainNoticePreview = trpc.users.previewDomainChangeNotice.useQuery(undefined, {
-    enabled: showDomainNoticePreview && currentRole === 'system_specialist',
+  const usersQuery = trpc.users.listUsers.useQuery(userListInput, {
+    enabled: queriesEnabled && !searchPending,
+    placeholderData: undefined,
+    staleTime: 0,
+    refetchOnMount: 'always',
     retry: false,
   });
+  const { data: branchesData, error: branchesError } = trpc.users.getBranches.useQuery(undefined, { enabled: queriesEnabled, retry: false });
+  const { data: suppliersData, isLoading: suppliersLoading } = trpc.users.getSuppliers.useQuery(
+    { search: supplierSearch },
+    { enabled: queriesEnabled && currentRole === 'system_specialist' && dialogMode === 'edit' && formData.role === 'supplier_user' }
+  );
+  const domainNoticePreview = trpc.users.previewDomainChangeNotice.useQuery(undefined, {
+    enabled: queriesEnabled && showDomainNoticePreview && currentRole === 'system_specialist',
+    retry: false,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => dispatchList({ type: 'search', name: nameInput, email: emailInput }), 300);
+    return () => clearTimeout(timer);
+  }, [nameInput, emailInput]);
+
+  const usersLoading = searchPending || usersQuery.isLoading || usersQuery.isFetching;
+  const usersData = !usersLoading && !usersQuery.error && usersQuery.data?.success ? usersQuery.data : undefined;
+
+  // Después de eliminar una fila, recuperar una página válida si el total disminuyó.
+  useEffect(() => {
+    if (usersData && listState.page > Math.max(1, usersData.totalPages)) {
+      dispatchList({ type: 'page', page: Math.max(1, usersData.totalPages) });
+    }
+  }, [usersData, listState.page]);
 
   // Debounce supplier search
   useEffect(() => {
@@ -177,7 +170,7 @@ export default function UserManagement() {
       if (data.emailSent) {
         showToast.success('Usuario creado y correo de activación enviado', {
           description: 'El usuario recibirá el enlace de activación por email.',
-          icon: '✉️',
+          icon: <Mail aria-hidden="true" className="h-4 w-4" />,
         });
       } else {
         showToast.success('Usuario creado exitosamente');
@@ -206,7 +199,7 @@ export default function UserManagement() {
       if (data.emailSent) {
         showToast.success('Contraseña actualizada y notificación enviada', {
           description: 'El usuario recibió un aviso de seguridad sin credenciales.',
-          icon: '✉️',
+          icon: <Mail aria-hidden="true" className="h-4 w-4" />,
         });
       } else {
         showToast.success('Contraseña actualizada exitosamente');
@@ -222,7 +215,7 @@ export default function UserManagement() {
     onSuccess: () => {
       showToast.success('Usuario eliminado exitosamente');
       utils.users.listUsers.invalidate();
-      setDeleteUserId(null);
+      setDeleteTarget(null);
     },
     onError: (error) => {
       showToast.error(error.message);
@@ -235,7 +228,7 @@ export default function UserManagement() {
     onSuccess: () => {
       showToast.success('Correo de activación reenviado', {
         description: 'El usuario recibirá el nuevo enlace de activación en su correo.',
-        icon: '✉️',
+        icon: <Mail aria-hidden="true" className="h-4 w-4" />,
       });
       setResendingUserId(null);
       setActivationResendTarget(null);
@@ -279,47 +272,7 @@ export default function UserManagement() {
     onError: (error) => showToast.error(error.message),
   });
 
-  /**
-   * Determina si el usuario actual puede reenviar activación al usuario objetivo.
-   * Misma lógica que createUser:
-   * - system_specialist → todos
-   * - cst_user → solo store_user
-   * - commercial_specialist → solo supplier_user
-   */
-  const canResendActivation = (targetRole: UserRole): boolean => {
-    if (!currentRole) return false;
-    if (currentRole === 'system_specialist') return true;
-    if (currentRole === 'operations_specialist') return targetRole === 'store_user';
-    if (currentRole === 'cst_user') return targetRole === 'store_user';
-    if (hasCommercialScope(currentRole)) return targetRole === 'supplier_user';
-    return false;
-  };
-
-  // Esta página mantiene su alcance actual: Sistemas, Operaciones y CST.
-  // El Coordinador de Caja no es un gestor. Redirigir fuera del render.
-  const canAccessUserManagement = currentRole === 'system_specialist'
-    || currentRole === 'operations_specialist'
-    || currentRole === 'cst_user';
-  useEffect(() => {
-    if (!authLoading && (!currentUser || !canAccessUserManagement)) {
-      setLocation('/');
-    }
-  }, [authLoading, currentUser, canAccessUserManagement, setLocation]);
-
-  // Verificar permisos — solo gestores pueden acceder
-  if (authLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <Loader2 className="h-8 w-8 animate-spin text-foreground" />
-      </div>
-    );
-  }
-
-  if (!currentUser || !canAccessUserManagement) {
-    return null;
-  }
-
-  const availableRoles: UserRole[] = CREATABLE_ROLES[currentRole ?? 'store_user'];
+  const availableRoles: UserRole[] = CREATABLE_ROLES[currentRole];
 
   const getDefaultRole = (): UserRole => {
     if (currentRole === 'cst_user') return 'store_user';
@@ -330,6 +283,7 @@ export default function UserManagement() {
   const canCreateUsers = availableRoles.length > 0;
 
   const openCreateDialog = () => {
+    if (!canCreateUsers) return;
     const defaultRole = getDefaultRole();
     setFormData({
       username: '',
@@ -349,6 +303,7 @@ export default function UserManagement() {
   };
 
   const openEditDialog = (user: User) => {
+    if (!canManageTarget(currentRole, user.role)) return;
     setSelectedUser(user);
     setFormData({
       username: user.username || '',
@@ -368,6 +323,7 @@ export default function UserManagement() {
   };
 
   const openPasswordDialog = (user: User) => {
+    if (!canManageTarget(currentRole, user.role)) return;
     setSelectedUser(user);
     setFormData({
       ...formData,
@@ -399,6 +355,10 @@ export default function UserManagement() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (dialogMode === 'create' && !availableRoles.includes(formData.role)) return;
+    if ((dialogMode === 'edit' || dialogMode === 'password') && (!selectedUser || !canManageTarget(currentRole, selectedUser.role))) return;
+    if (dialogMode === 'edit' && !canManageTarget(currentRole, formData.role)) return;
 
     // Validación frontend: proveedor obligatorio para supplier_user
     if (formData.role === 'supplier_user' && !formData.assignedSupplierId) {
@@ -441,42 +401,32 @@ export default function UserManagement() {
     }
   };
 
-  const handleDelete = (userId: number) => {
-    deleteMutation.mutate({ id: userId });
+  const openDeleteDialog = (user: User) => {
+    if (!canManageTarget(currentRole, user.role) || user.id === currentUser.id) return;
+    setDeleteTarget(user);
   };
 
-  const formatDate = (date: Date) => {
-    return new Date(date).toLocaleDateString('es-PE', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric',
-    });
+  const handleDelete = () => {
+    if (!deleteTarget || !canManageTarget(currentRole, deleteTarget.role) || deleteTarget.id === currentUser.id) return;
+    deleteMutation.mutate({ id: deleteTarget.id });
+  };
+
+  const openActivationDialog = (user: User) => {
+    if (!canManageTarget(currentRole, user.role) || !user.email) return;
+    setActivationResendTarget(user);
+    setResetPasswordOnActivation(false);
+  };
+
+  const handleResendActivation = () => {
+    if (!activationResendTarget || !activationResendTarget.email || !canManageTarget(currentRole, activationResendTarget.role)) return;
+    setResendingUserId(activationResendTarget.id);
+    resendActivationMutation.mutate({ id: activationResendTarget.id, resetPassword: resetPasswordOnActivation });
   };
 
   const getStoreName = (sapId: string | null) => {
     if (!sapId) return '-';
     const branch = branchesData?.branches.find(b => b.sap_id === sapId);
     return branch ? `${branch.name} (${sapId})` : sapId;
-  };
-
-  /**
-   * Devuelve el nombre del proveedor enriquecido desde el backend (supplierName).
-   * Si no está disponible, cae al buscador local como fallback.
-   */
-  const getSupplierName = (user: User) => {
-    if (user.supplierName) return user.supplierName;
-    if (!user.assignedSupplierId) return '-';
-    const supplier = suppliersData?.suppliers.find(s => s.id === user.assignedSupplierId);
-    return supplier ? `${supplier.ruc} — ${supplier.name}` : user.assignedSupplierId;
-  };
-
-  const getRoleIcon = (role: UserRole) => {
-    if (role === 'system_specialist') return <Shield className="h-4 w-4 text-foreground" />;
-    if (role === 'cst_user') return <UserIcon className="h-4 w-4 text-muted-foreground" />;
-    if (hasCommercialScope(role)) return <Briefcase className="h-4 w-4 text-muted-foreground" />;
-    if (role === 'supplier_user') return <Package className="h-4 w-4 text-muted-foreground" />;
-    if (role === 'cashier_coordinator') return <WalletCards aria-hidden="true" className="h-4 w-4 text-muted-foreground" />;
-    return <Store className="h-4 w-4 text-muted-foreground" />;
   };
 
   const isSubmitDisabled =
@@ -489,21 +439,21 @@ export default function UserManagement() {
   const managerHint =
     currentRole === 'cst_user'
       ? 'Solo puedes gestionar Usuarios Tienda'
+      : currentRole === 'operations_specialist'
+        ? 'Puedes ver Usuarios Tienda y Especialistas de Operaciones. Solo puedes crear y gestionar Usuarios Tienda; los Especialistas de Operaciones son de solo lectura.'
       : null;
 
-  const selectableRoles: UserRole[] = currentRole === 'system_specialist'
-    ? (Object.keys(ROLE_LABELS) as UserRole[])
-    : ['store_user'];
-  const filtersActive = roleFilter !== 'all' || storeFilter !== 'all';
-
-  const handleStoreFilterChange = (value: string) => {
-    setStoreFilter(value);
-    if (value !== 'all') setRoleFilter('store_user');
-  };
+  const selectableRoles = getSelectableUserRoles(currentRole);
+  const filtersActive = !!nameInput || !!emailInput || listState.role !== 'all' || listState.assignedStoreCode !== 'all';
+  const pageRange = getUserPageRange(usersData?.total ?? 0, usersData?.page ?? listState.page, usersData?.pageSize ?? listState.pageSize, usersData?.users.length ?? 0);
+  const listError = usersQuery.error || (usersQuery.data && !usersQuery.data.success)
+    ? 'No pudimos cargar los usuarios. Intenta nuevamente.'
+    : undefined;
 
   const clearUserFilters = () => {
-    setRoleFilter('all');
-    setStoreFilter('all');
+    setNameInput('');
+    setEmailInput('');
+    dispatchList({ type: 'clearFilters' });
   };
 
   return (
@@ -511,17 +461,15 @@ export default function UserManagement() {
       <NavigationMenu />
       <div className="container py-8 space-y-8">
         {/* Header */}
-        <div className="flex justify-between items-start">
+        <div className="flex flex-col gap-4 lg:flex-row lg:justify-between lg:items-start">
           <div className="flex flex-col space-y-2">
-            <h1 className="text-3xl font-bold tracking-tight text-foreground">
-              Administración de Usuarios
+            <h1 className="text-3xl font-heading uppercase font-bold tracking-tight text-foreground">
+              ADMINISTRACIÓN DE USUARIOS
             </h1>
             <p className="text-muted-foreground">
               Gestiona los usuarios del sistema y sus permisos
-              {managerHint && (
-                <span className="ml-2 text-xs bg-muted px-2 py-1 rounded-full">{managerHint}</span>
-              )}
             </p>
+            {managerHint && <p className="max-w-2xl border-l-2 border-border pl-3 text-sm text-muted-foreground">{managerHint}</p>}
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2">
             {currentRole === 'system_specialist' && (
@@ -562,7 +510,7 @@ export default function UserManagement() {
         >
           <DialogContent className="ff-dialog-viewport !w-[calc(100vw-1rem)] !max-w-6xl sm:!max-w-6xl">
             <DialogHeader className="ff-dialog-fixed-header">
-              <DialogTitle>Previsualizar aviso de cambio de dominio</DialogTitle>
+              <DialogTitle className="font-heading uppercase">Previsualizar aviso de cambio de dominio</DialogTitle>
               <DialogDescription>
                 Revisa el dominio, contenido y cantidad de destinatarios antes de confirmar el envío.
               </DialogDescription>
@@ -663,7 +611,7 @@ export default function UserManagement() {
         <AlertDialog open={confirmDomainNotice} onOpenChange={setConfirmDomainNotice}>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>¿Enviar aviso a todos los usuarios con correo válido?</AlertDialogTitle>
+              <AlertDialogTitle className="font-heading uppercase">¿Enviar aviso a todos los usuarios con correo válido?</AlertDialogTitle>
               <AlertDialogDescription>
                 Ya se envió una prueba a tu correo autorizado. Al confirmar, el aviso se enviará a {domainNoticePreview.data?.recipientCount ?? 0} usuario(s) desde {domainNoticePreview.data?.sender.email ?? 'notificaciones@florayfauna.pe'} con la URL {domainNoticePreview.data?.publicUrl ?? 'publicada'}. Esta campaña queda registrada; podrás iniciar otra campaña para el mismo dominio con una nueva prueba y confirmación.
               </AlertDialogDescription>
@@ -686,144 +634,87 @@ export default function UserManagement() {
           </AlertDialogContent>
         </AlertDialog>
 
-        <div className="flex flex-wrap items-end gap-4 border border-border bg-card p-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="user-role-filter" className="text-xs text-muted-foreground">Tipo de usuario</Label>
-            <Select value={roleFilter} onValueChange={(value) => setRoleFilter(value as UserRole | 'all')}>
-              <SelectTrigger id="user-role-filter" className="w-56">
-                <SelectValue placeholder="Todos los tipos" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todos los tipos</SelectItem>
-                {selectableRoles.map((role) => (
-                  <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="user-store-filter" className="text-xs text-muted-foreground">Tienda asignada</Label>
-            <Select value={storeFilter} onValueChange={handleStoreFilterChange}>
-              <SelectTrigger id="user-store-filter" className="w-64">
-                <SelectValue placeholder="Todas las tiendas" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas las tiendas</SelectItem>
-                {branchesData?.branches.map((branch) => (
-                  <SelectItem key={branch.sap_id} value={branch.sap_id}>
-                    {branch.name} ({branch.sap_id})
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {filtersActive && (
-            <Button type="button" variant="outline" size="sm" onClick={clearUserFilters}>
-              <X className="mr-1.5 h-4 w-4" />
-              Limpiar filtros
-            </Button>
-          )}
-        </div>
-
-        {/* Tabla de Usuarios */}
-        <div className="bg-card rounded-lg shadow-sm border border-border">
-          {usersLoading ? (
-            <div className="flex items-center justify-center p-12">
-              <Loader2 className="h-8 w-8 animate-spin text-foreground" />
+        <section aria-label="Filtros de usuarios" className="space-y-4 border border-border bg-card p-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="user-name-filter" className="font-heading uppercase text-xs text-muted-foreground">Nombre</Label>
+              <Input id="user-name-filter" type="search" placeholder="Buscar por nombre" value={nameInput} maxLength={200} onChange={(event) => {
+                setNameInput(event.target.value);
+                dispatchList({ type: 'page', page: 1 });
+              }} />
             </div>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow className="border-b border-border">
-                  <TableHead className="text-foreground font-semibold">Email</TableHead>
-                  <TableHead className="text-foreground font-semibold">Nombre</TableHead>
-                  <TableHead className="text-foreground font-semibold">Rol</TableHead>
-                  <TableHead className="text-foreground font-semibold">Asignación</TableHead>
-                  <TableHead className="text-foreground font-semibold">Último Acceso</TableHead>
-                  <TableHead className="text-foreground font-semibold text-right">Acciones</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {usersData?.users.length ? usersData.users.map((user) => (
-                    <TableRow key={user.id} className="border-b border-border hover:bg-muted/40 transition-colors">
-                      <TableCell className="font-medium">{user.email || '-'}</TableCell>
-                      <TableCell>{user.name || '-'}</TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          {getRoleIcon(user.role as UserRole)}
-                          <span>{ROLE_LABELS[user.role as UserRole] ?? user.role}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="text-sm text-muted-foreground">
-                        {user.role === 'store_user'
-                          ? getStoreName(user.assignedStoreCode)
-                          : user.role === 'supplier_user'
-                          ? getSupplierName(user)
-                          : '-'}
-                      </TableCell>
-                      <TableCell>{formatDate(user.lastSignedIn)}</TableCell>
-                      <TableCell className="text-right">
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openEditDialog(user as User)}
-                            className="hover:bg-muted"
-                          >
-                            <Pencil className="h-4 w-4 text-foreground" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            onClick={() => openPasswordDialog(user as User)}
-                            className="hover:bg-muted"
-                          >
-                            <Key className="h-4 w-4 text-foreground" />
-                          </Button>
-                          {canResendActivation(user.role as UserRole) && user.email && (
-                          <Button
-                            variant="ghost"
-                            size="icon"
-                            title="Reenviar correo de activación"
-                            onClick={() => {
-                              setActivationResendTarget(user as User);
-                              setResetPasswordOnActivation(false);
-                            }}
-                            disabled={resendingUserId === user.id}
-                            className="hover:bg-[#1A6894]/10"
-                          >
-                            {resendingUserId === user.id ? (
-                              <Loader2 className="h-4 w-4 animate-spin text-[#1A6894]" />
-                            ) : (
-                              <Send className="h-4 w-4 text-[#1A6894]" />
-                            )}
-                          </Button>
-                          )}
-                          <Button
-                          variant="ghost"
-                          size="icon"
-                          onClick={() => setDeleteUserId(user.id)}
-                          disabled={user.id === currentUser.id}
-                          className="hover:bg-destructive/10"
-                          >
-                            <Trash2 className="h-4 w-4 text-[#BC2C46]" />
-                          </Button>
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )) : (
-                    <TableRow>
-                      <TableCell colSpan={6} className="py-12 text-center text-sm text-muted-foreground">
-                        No encontramos usuarios con los filtros seleccionados.
-                      </TableCell>
-                    </TableRow>
-                  )}
-              </TableBody>
-            </Table>
-          )}
-        </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="user-email-filter" className="font-heading uppercase text-xs text-muted-foreground">Correo electrónico</Label>
+              <Input id="user-email-filter" type="search" placeholder="Buscar por correo" value={emailInput} maxLength={320} onChange={(event) => {
+                setEmailInput(event.target.value);
+                dispatchList({ type: 'page', page: 1 });
+              }} />
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="user-role-filter" className="font-heading uppercase text-xs text-muted-foreground">Tipo de usuario</Label>
+              <Select value={listState.role} onValueChange={(value) => dispatchList({ type: 'role', role: value as UserRole | 'all' })}>
+                <SelectTrigger id="user-role-filter" className="w-full min-w-0 [&>span]:truncate">
+                  <SelectValue placeholder="Todos los tipos" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todos los tipos</SelectItem>
+                  {selectableRoles.map(role => <SelectItem key={role} value={role}>{ROLE_LABELS[role]}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <Label htmlFor="user-store-filter" className="font-heading uppercase text-xs text-muted-foreground">Tienda asignada</Label>
+              <Select value={listState.assignedStoreCode} onValueChange={(value) => dispatchList({ type: 'store', assignedStoreCode: value })}>
+                <SelectTrigger id="user-store-filter" className="w-full min-w-0 [&>span]:truncate">
+                  <SelectValue placeholder="Todas las tiendas" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Todas las tiendas</SelectItem>
+                  {branchesData?.branches.map(branch => <SelectItem key={branch.sap_id} value={branch.sap_id}>{branch.name} ({branch.sap_id})</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {branchesError && <p role="alert" className="text-sm text-destructive">No pudimos cargar las tiendas. Los demás filtros siguen disponibles.</p>}
+          {filtersActive && <Button type="button" variant="outline" size="sm" onClick={clearUserFilters}><X aria-hidden="true" className="mr-1.5 h-4 w-4" />Limpiar filtros</Button>}
+        </section>
+
+        <section aria-label="Listado de usuarios" className="space-y-4 min-w-0">
+          <div aria-live="polite" role="status" className="text-sm text-muted-foreground">
+            {usersLoading ? 'Actualizando resultados…' : usersData ? `Mostrando ${pageRange.from}–${pageRange.to} de ${usersData.total} ${usersData.total === 1 ? 'usuario' : 'usuarios'}` : 'Resultados no disponibles'}
+          </div>
+          <UserManagementTable
+            users={usersData?.users ?? []}
+            currentRole={currentRole}
+            currentUserId={currentUser.id}
+            sortBy={listState.sortBy}
+            sortDirection={listState.sortDirection}
+            loading={usersLoading}
+            errorMessage={listError}
+            resendingUserId={resendingUserId}
+            getStoreName={getStoreName}
+            onSort={(sortBy) => dispatchList({ type: 'sort', sortBy })}
+            onRetry={() => { void usersQuery.refetch(); }}
+            onEdit={openEditDialog}
+            onPassword={openPasswordDialog}
+            onDelete={openDeleteDialog}
+            onResend={openActivationDialog}
+          />
+          <nav aria-label="Paginación de usuarios" className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-3">
+              <Label htmlFor="user-page-size" className="font-heading uppercase text-xs text-muted-foreground">Filas por página</Label>
+              <Select value={String(listState.pageSize)} onValueChange={(value) => dispatchList({ type: 'pageSize', pageSize: Number(value) as UserPageSize })}>
+                <SelectTrigger id="user-page-size" className="w-20"><SelectValue /></SelectTrigger>
+                <SelectContent>{[25, 50, 100].map(size => <SelectItem key={size} value={String(size)}>{size}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm text-muted-foreground">{usersData ? (usersData.totalPages === 0 ? 'Sin páginas' : `Página ${usersData.page} de ${usersData.totalPages}`) : `Página ${listState.page}`}</span>
+              <Button type="button" variant="outline" size="sm" aria-label="Página anterior" disabled={usersLoading || !usersData || listState.page <= 1} onClick={() => dispatchList({ type: 'page', page: listState.page - 1 })}><ChevronLeft aria-hidden="true" className="h-4 w-4" />Anterior</Button>
+              <Button type="button" variant="outline" size="sm" aria-label="Página siguiente" disabled={usersLoading || !usersData || listState.page >= usersData.totalPages} onClick={() => dispatchList({ type: 'page', page: listState.page + 1 })}>Siguiente<ChevronRight aria-hidden="true" className="h-4 w-4" /></Button>
+            </div>
+          </nav>
+        </section>
       </div>
 
       <AlertDialog
@@ -837,7 +728,7 @@ export default function UserManagement() {
       >
         <AlertDialogContent className="sm:max-w-[520px]">
           <AlertDialogHeader>
-            <AlertDialogTitle>Reenviar activación</AlertDialogTitle>
+            <AlertDialogTitle className="font-heading uppercase">Reenviar activación</AlertDialogTitle>
             <AlertDialogDescription>
               Se enviará un nuevo enlace de activación a {activationResendTarget?.email}. Los enlaces anteriores quedarán invalidados.
             </AlertDialogDescription>
@@ -866,14 +757,7 @@ export default function UserManagement() {
             <Button
               type="button"
               disabled={!activationResendTarget || resendActivationMutation.isPending}
-              onClick={() => {
-                if (!activationResendTarget) return;
-                setResendingUserId(activationResendTarget.id);
-                resendActivationMutation.mutate({
-                  id: activationResendTarget.id,
-                  resetPassword: resetPasswordOnActivation,
-                });
-              }}
+              onClick={handleResendActivation}
             >
               {resendActivationMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Enviar enlace
@@ -887,7 +771,7 @@ export default function UserManagement() {
         <DialogContent className="sm:max-w-[480px]">
           <form onSubmit={handleSubmit}>
             <DialogHeader>
-              <DialogTitle className="text-foreground">
+              <DialogTitle className="text-foreground font-heading uppercase">
                 {dialogMode === 'create' ? 'Crear Nuevo Usuario' : 'Editar Usuario'}
               </DialogTitle>
               <DialogDescription>
@@ -901,7 +785,7 @@ export default function UserManagement() {
 
               {dialogMode === 'create' && (
                 <div className="grid gap-2">
-                  <Label htmlFor="password">Contraseña temporal</Label>
+                  <Label htmlFor="password" className="font-heading uppercase">Contraseña temporal</Label>
                   <Input
                     id="password"
                     type="password"
@@ -916,7 +800,7 @@ export default function UserManagement() {
               )}
 
               <div className="grid gap-2">
-                <Label htmlFor="name">Nombre Completo</Label>
+                <Label htmlFor="name" className="font-heading uppercase">Nombre Completo</Label>
                 <Input
                   id="name"
                   value={formData.name}
@@ -926,7 +810,7 @@ export default function UserManagement() {
               </div>
 
               <div className="grid gap-2">
-                <Label htmlFor="email">Correo electrónico <span className="text-destructive">*</span></Label>
+                <Label htmlFor="email" className="font-heading uppercase">Correo electrónico <span className="text-destructive">*</span></Label>
                 <Input
                   id="email"
                   type="email"
@@ -939,7 +823,7 @@ export default function UserManagement() {
 
               {/* Selector de Rol */}
               <div className="grid gap-2">
-                <Label htmlFor="role">Tipo de Usuario</Label>
+                <Label htmlFor="role" className="font-heading uppercase">Tipo de Usuario</Label>
                 <Select
                   value={formData.role}
                   onValueChange={(value: UserRole) => {
@@ -970,7 +854,7 @@ export default function UserManagement() {
               {/* Selector de Tienda — solo para store_user */}
               {formData.role === 'store_user' && (
                 <div className="grid gap-2">
-                  <Label htmlFor="assignedStore">
+                  <Label htmlFor="assignedStore" className="font-heading uppercase">
                     Tienda Asignada <span className="text-destructive">*</span>
                   </Label>
                   <Select
@@ -998,7 +882,7 @@ export default function UserManagement() {
               {/* Selector de Proveedor — solo para supplier_user */}
               {formData.role === 'supplier_user' && (
                 <div className="grid gap-2">
-                  <Label htmlFor="supplierSearch">
+                  <Label htmlFor="supplierSearch" className="font-heading uppercase">
                     Proveedor Asignado <span className="text-destructive">*</span>
                   </Label>
                   {/* Búsqueda por RUC */}
@@ -1098,14 +982,14 @@ export default function UserManagement() {
         <DialogContent className="sm:max-w-[425px]">
           <form onSubmit={handleSubmit}>
             <DialogHeader>
-              <DialogTitle className="text-foreground">Cambiar Contraseña</DialogTitle>
+              <DialogTitle className="text-foreground font-heading uppercase">Cambiar Contraseña</DialogTitle>
               <DialogDescription>
                 Ingresa la nueva contraseña para {selectedUser?.name}
               </DialogDescription>
             </DialogHeader>
             <div className="grid gap-4 py-4">
               <div className="grid gap-2">
-                <Label htmlFor="newPassword">Nueva Contraseña</Label>
+                <Label htmlFor="newPassword" className="font-heading uppercase">Nueva Contraseña</Label>
                 <Input
                   id="newPassword"
                   type="password"
@@ -1119,7 +1003,7 @@ export default function UserManagement() {
                 </p>
               </div>
               <div className="grid gap-2">
-                <Label htmlFor="confirmPassword">Confirmar nueva contraseña</Label>
+                <Label htmlFor="confirmPassword" className="font-heading uppercase">Confirmar nueva contraseña</Label>
                 <Input
                   id="confirmPassword"
                   type="password"
@@ -1175,10 +1059,10 @@ export default function UserManagement() {
       </Dialog>
 
       {/* Dialog de Confirmación para Eliminar */}
-      <AlertDialog open={deleteUserId !== null} onOpenChange={() => setDeleteUserId(null)}>
+      <AlertDialog open={deleteTarget !== null} onOpenChange={() => setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle className="text-foreground">¿Estás seguro?</AlertDialogTitle>
+            <AlertDialogTitle className="text-foreground font-heading uppercase">¿Estás seguro?</AlertDialogTitle>
             <AlertDialogDescription>
               Esta acción no se puede deshacer. El usuario será eliminado permanentemente del sistema.
             </AlertDialogDescription>
@@ -1186,7 +1070,7 @@ export default function UserManagement() {
           <AlertDialogFooter>
             <AlertDialogCancel>Cancelar</AlertDialogCancel>
             <AlertDialogAction
-              onClick={() => deleteUserId && handleDelete(deleteUserId)}
+              onClick={handleDelete}
               className="bg-destructive hover:bg-destructive/90 text-destructive-foreground"
               disabled={deleteMutation.isPending}
             >

@@ -2399,3 +2399,14 @@ Fecha: 1 de febrero de 2026
 Validación final: 361 pruebas seleccionadas en 14 archivos, todas aprobadas, sin efectos externos en las pruebas nuevas. TypeScript, build y git diff --check aprobados. La comprobación PostgreSQL real de solo lectura devuelve 14 tiendas; el detalle NC mantiene sus líneas y una venta general devuelve cero líneas al coordinador, conservando detalle para Sistemas. Revisión visual con datos ficticios de navegación desktop y viewport móvil de 375 px. Se corrigió el bypass previo del alcance store_user: tRPC debe sustituir getRawInput antes del parser, no solo opts.input.
 
 Incidencia de validación: una ejecución de la suite heredada completa realizó consultas externas y creó fixtures temporales. Se confirmaron limpiezas de las cuentas, tickets y conexiones de esas pruebas; una cuenta ficticia de esa ejecución y su token no estaban contemplados correctamente por la limpieza heredada, por lo que se retiraron de forma acotada y transaccional, verificando cero residuos de esos IDs. No se crearon cuentas de Coordinador ni se enviaron correos de prueba. La suite completa informó seis fallos heredados no relacionados (contrato estático de canales, API FF 502, tres SQL agregados obsoletos y comparación de fechas solapada); no se repitió ni amplió su alcance.
+
+## Administración de Usuarios: filtros, ordenamiento y alcance de Operaciones (07/12/2026)
+- [x] Agregar búsqueda por nombre y correo, combinable con rol y tienda asignada.
+- [x] Aplicar filtros, orden estable y paginación en SQL antes de enviar resultados.
+- [x] Habilitar encabezados ordenables con inversión ascendente/descendente y estados accesibles.
+- [x] Mostrar únicamente RUC para proveedores, con razón social en tooltip accesible.
+- [x] Permitir a Operaciones ver usuarios de tienda y especialistas de operaciones, conservando administración exclusiva de usuarios de tienda.
+- [x] Cubrir filtros, paginación, enriquecimiento y permisos con pruebas aisladas sin escribir datos ni enviar correos reales.
+- [x] Validar interfaz desktop/móvil, TypeScript/build y guardar punto de control.
+
+Validación: 512 pruebas seleccionadas y aisladas en 10 archivos, TypeScript, build y git diff --check aprobados. Comprobación real de solo lectura: listado paginado de 25 filas sin repetir IDs entre páginas; Operaciones recibe únicamente tienda/operaciones y un filtro de rol ajeno devuelve cero resultados. Proveedores enriquecidos solo para los IDs de la página. Revisión visual con fixtures de Sistemas y Operaciones: búsqueda nombre/correo, orden reversible, paginación, razón social al enfocar el RUC, filas de Operaciones sin controles, creación limitada a tienda y viewport móvil de 375 px sin desbordamiento de página. No se crearon cuentas ni se enviaron correos; no se ejecutó la suite heredada de integración. No requiere migración de esquema ni cambios de autenticación.

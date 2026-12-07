@@ -75,15 +75,19 @@ function mockDatabase(...selectionResults: unknown[][]) {
   const values = vi.fn().mockResolvedValue([{ insertId: 42 }]);
   const insert = vi.fn(() => ({ values }));
   const conditions: SQL[] = [];
-  const select = vi.fn(() => {
-    const result = selectionResults.shift() ?? [];
+  const select = vi.fn((fields?: Record<string, unknown>) => {
+    const result = fields?.total
+      ? [{ total: 0 }]
+      : selectionResults.shift() ?? [];
     const selection = Promise.resolve(result);
     const chain = {
       where: vi.fn((condition: SQL) => {
         conditions.push(condition);
         return chain;
       }),
-      limit: vi.fn(() => selection),
+      orderBy: vi.fn(() => chain),
+      limit: vi.fn(() => chain),
+      offset: vi.fn(() => chain),
       then: selection.then.bind(selection),
     };
     return { from: vi.fn(() => chain) };
@@ -111,16 +115,17 @@ describe('Coordinador de Caja — registro administrativo', () => {
   it('mantiene el nuevo rol fuera de MANAGER_ROLES y de los creadores de usuarios', () => {
     const routerSource = source('server/userRouter.ts');
     const page = source('client/src/pages/UserManagement.tsx');
+    const presentation = source('client/src/lib/userManagement.ts');
+    const table = source('client/src/components/users/UserManagementTable.tsx');
     expect(routerSource.match(/const MANAGER_ROLES:[^\n]+/)?.[0]).not.toContain('cashier_coordinator');
     expect(page).toContain("cashier_coordinator: []");
-    expect(page).toContain("cashier_coordinator: 'Coordinador de Caja'");
+    expect(presentation).toContain("cashier_coordinator: 'Coordinador de Caja'");
     expect(page.match(/system_specialist: \[[^\n]+/)?.[0]).toContain("'cashier_coordinator'");
-    expect(page).toContain('getRoleIcon');
-    expect(page).toContain("role === 'cashier_coordinator'");
-    expect(page).toContain('<WalletCards');
-    expect(page).toContain('Object.keys(ROLE_LABELS)');
+    expect(table).toContain("role === 'cashier_coordinator'");
+    expect(table).toContain('WalletCards');
+    expect(presentation).toContain('Object.keys(USER_ROLE_LABELS)');
     expect(page).toContain('availableRoles.map');
-    const access = page.match(/const canAccessUserManagement[\s\S]+?;/)?.[0];
+    const access = presentation.match(/function canAccessUserManagement[\s\S]+?;/)?.[0];
     expect(access).toContain("'system_specialist'");
     expect(access).toContain("'operations_specialist'");
     expect(access).toContain("'cst_user'");
@@ -136,12 +141,14 @@ describe('Coordinador de Caja — registro administrativo', () => {
   });
 
   it.each(limitedManagers)('%s no amplía su listado mediante el filtro nuevo', async (role) => {
-    const allowedRole = role === 'operations_specialist' || role === 'cst_user'
-      ? 'store_user' : 'supplier_user';
-    const db = mockDatabase([target(allowedRole)]);
+    const scope = role === 'operations_specialist'
+      ? ['store_user', 'operations_specialist']
+      : role === 'cst_user' ? ['store_user'] : ['supplier_user'];
+    const db = mockDatabase([]);
     const result = await caller(role).listUsers({ role: 'cashier_coordinator' });
-    expect(result.users[0].role).toBe(allowedRole);
-    expect(dialect.sqlToQuery(db.conditions[0]).params).toEqual([allowedRole]);
+    expect(result).toMatchObject({ users: [], total: 0, page: 1, pageSize: 50, totalPages: 0 });
+    expect(dialect.sqlToQuery(db.conditions[0]).params).toEqual([...scope, 'cashier_coordinator']);
+    expect(db.conditions[1]).toBe(db.conditions[0]);
   });
 
   it('Sistemas puede crear el rol sin tienda/proveedor y conserva onboarding sin contraseña en correo', async () => {

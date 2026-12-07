@@ -3,7 +3,7 @@ import { router, protectedProcedure } from './_core/trpc';
 import { TRPCError } from '@trpc/server';
 import { getDb } from './db';
 import { activationTokens, domainChangeCampaigns, domainChangeEmailDeliveries, users } from '../drizzle/schema';
-import { and, eq, ne } from 'drizzle-orm';
+import { and, count, eq, ne } from 'drizzle-orm';
 import { sendDomainChangeEmail, sendPasswordResetEmail, sendActivationEmail } from './email';
 import { pool } from './postgres';
 import { createActivationToken, resetPasswordForActivation } from './activationRouter';
@@ -18,6 +18,7 @@ import {
   resolvePublishedDashboardUrl,
 } from './domainChangeAnnouncement';
 import { hasCommercialScope } from '@shared/roleAccess';
+import { buildUserListQuery, userListInputSchema } from './userListQuery';
 
 // --- Tipos de rol ---
 export type UserRole =
@@ -105,24 +106,12 @@ export const userRouter = router({
   /**
    * Listar usuarios según el rol del solicitante:
    * - system_specialist: ve todos
+   * - operations_specialist: ve store_user y operations_specialist (solo lectura de Operaciones)
    * - cst_user: solo ve store_user
-   * - commercial_specialist: solo ve supplier_user
+   * - commercial_specialist / management_user: solo ve supplier_user
    */
   listUsers: canManageUsersProcedure
-    .input(z.object({
-      role: z.enum([
-        'system_specialist',
-        'operations_specialist',
-        'cst_user',
-        'commercial_specialist',
-        'management_user',
-        'store_user',
-        'supplier_user',
-        'own_brand_user',
-        'cashier_coordinator',
-      ]).optional(),
-      assignedStoreCode: z.string().trim().min(1).max(64).optional(),
-    }).optional())
+    .input(userListInputSchema.optional())
     .query(async ({ ctx, input }) => {
     try {
       const db = await getDb();
@@ -131,14 +120,8 @@ export const userRouter = router({
       }
 
       const currentRole = ctx.user.role as UserRole;
-      // Los roles de gestión con alcance limitado siempre prevalecen sobre el
-      // filtro recibido. Así, el filtro no puede ampliar los usuarios visibles.
-      const scopedRole = currentRole === 'operations_specialist' || currentRole === 'cst_user'
-        ? 'store_user'
-        : hasCommercialScope(currentRole)
-          ? 'supplier_user'
-          : input?.role ?? (input?.assignedStoreCode ? 'store_user' : undefined);
-
+      const { where, orderBy, page, pageSize, offset } = buildUserListQuery(currentRole, input, ROLE_LABELS);
+      // Proyección explícita: nunca devolver contraseñas ni tokens.
       const selection = {
         id: users.id,
         username: users.username,
@@ -153,22 +136,15 @@ export const userRouter = router({
         lastSignedIn: users.lastSignedIn,
       };
 
-      const roleConstraint = scopedRole ? eq(users.role, scopedRole) : undefined;
-      const storeConstraint = input?.assignedStoreCode
-        ? eq(users.assignedStoreCode, input.assignedStoreCode)
-        : undefined;
+      // Filtrar, ordenar y paginar en MySQL ANTES de enriquecer; el count usa
+      // exactamente la misma condición y nunca LIMIT/OFFSET.
+      const [filteredUsers, [countRow]] = await Promise.all([
+        db.select(selection).from(users).where(where).orderBy(...orderBy).limit(pageSize).offset(offset),
+        db.select({ total: count() }).from(users).where(where),
+      ]);
+      const total = Number(countRow?.total ?? 0);
 
-      const filteredUsers = roleConstraint && storeConstraint
-        ? await db.select(selection).from(users).where(and(roleConstraint, storeConstraint))
-        : roleConstraint
-          ? await db.select(selection).from(users).where(roleConstraint)
-          : storeConstraint
-            ? await db.select(selection).from(users).where(storeConstraint)
-            : await db.select(selection).from(users);
-
-      // Enriquecer con nombre de proveedor para supplier_user.
-      // Recopilamos los IDs únicos de proveedores asignados y hacemos una sola
-      // consulta a PostgreSQL para evitar N+1 queries.
+      // Una sola lectura PostgreSQL y únicamente IDs únicos de esta página.
       const supplierIds = Array.from(
         new Set(
           filteredUsers
@@ -177,7 +153,7 @@ export const userRouter = router({
         )
       );
 
-      let supplierMap: Record<string, { ruc: string; name: string }> = {};
+      const supplierMap = new Map<string, { ruc: string | null; name: string | null }>();
       if (supplierIds.length > 0) {
         try {
           const placeholders = supplierIds.map((_, i) => `$${i + 1}`).join(', ');
@@ -186,7 +162,10 @@ export const userRouter = router({
             supplierIds
           );
           for (const row of result.rows) {
-            supplierMap[String(row.id)] = { ruc: row.ruc, name: row.name };
+            supplierMap.set(String(row.id), {
+              ruc: row.ruc == null ? null : String(row.ruc),
+              name: row.name == null ? null : String(row.name),
+            });
           }
         } catch (pgErr) {
           // No bloquear el listado si falla el enriquecimiento
@@ -194,14 +173,19 @@ export const userRouter = router({
         }
       }
 
-      const enrichedUsers = filteredUsers.map(u => ({
-        ...u,
-        supplierName: u.assignedSupplierId && supplierMap[u.assignedSupplierId]
-          ? `${supplierMap[u.assignedSupplierId].ruc} — ${supplierMap[u.assignedSupplierId].name}`
-          : null,
-      }));
+      const enrichedUsers = filteredUsers.map(u => {
+        const supplier = u.role === 'supplier_user' && u.assignedSupplierId
+          ? supplierMap.get(u.assignedSupplierId)
+          : undefined;
+        return {
+          ...u,
+          supplierName: supplier ? `${supplier.ruc ?? ''} — ${supplier.name ?? ''}` : null,
+          supplierRuc: supplier?.ruc ?? null,
+          supplierBusinessName: supplier?.name ?? null,
+        };
+      });
 
-      return { success: true, users: enrichedUsers };
+      return { success: true, users: enrichedUsers, total, page, pageSize, totalPages: Math.ceil(total / pageSize) };
     } catch (error) {
       console.error('[User Management] Error listing users:', error);
       throw new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Error al listar usuarios' });
