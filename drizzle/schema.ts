@@ -1,4 +1,4 @@
-import { boolean, decimal, int, mysqlEnum, mysqlTable, text, timestamp, varchar } from "drizzle-orm/mysql-core";
+import { boolean, decimal, index, int, mysqlEnum, mysqlTable, text, timestamp, uniqueIndex, varchar } from "drizzle-orm/mysql-core";
 
 /**
  * Roles de usuario:
@@ -488,3 +488,38 @@ export const shelfZones = mysqlTable("shelf_zones", {
 });
 export type ShelfZone = typeof shelfZones.$inferSelect;
 export type InsertShelfZone = typeof shelfZones.$inferInsert;
+
+/** Metadatos comerciales locales; las fechas son días de negocio (America/Lima). */
+export const commercialCampaigns = mysqlTable("commercial_campaigns", {
+  id: int("id").autoincrement().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  type: mysqlEnum("type", ["product_offer", "active_sale"]).notNull(),
+  startDate: varchar("start_date", { length: 10 }).notNull(),
+  endDate: varchar("end_date", { length: 10 }).notNull(),
+  description: text("description"),
+  createdById: int("created_by_id").notNull(),
+  createdByName: varchar("created_by_name", { length: 255 }).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+  cancelledAt: timestamp("cancelled_at"),
+  cancelledById: int("cancelled_by_id"),
+  cancellationReason: text("cancellation_reason"),
+  revision: int("revision").default(1).notNull(),
+}, table => [
+  index("commercial_campaigns_start_date_idx").on(table.startDate),
+  index("commercial_campaigns_end_date_idx").on(table.endDate),
+  index("commercial_campaigns_created_by_idx").on(table.createdById),
+]);
+
+/** UUID externo sin FK a PostgreSQL; no se escribe en esa base de datos. */
+export const commercialCampaignProducts = mysqlTable("commercial_campaign_products", {
+  id: int("id").autoincrement().primaryKey(),
+  campaignId: int("campaign_id").notNull(),
+  productId: varchar("product_id", { length: 36 }).notNull(),
+}, table => [
+  uniqueIndex("commercial_campaign_products_campaign_product_uq").on(table.campaignId, table.productId),
+]);
+
+export type CommercialCampaign = typeof commercialCampaigns.$inferSelect;
+export type InsertCommercialCampaign = typeof commercialCampaigns.$inferInsert;
+export type CommercialCampaignProduct = typeof commercialCampaignProducts.$inferSelect;

@@ -27,7 +27,8 @@ describe("Rol Gerencia", () => {
     expect(source("drizzle/schema.ts")).toContain('"management_user"');
     expect(source("drizzle/0024_special_black_crow.sql")).toContain("'management_user'");
     expect(source("server/userRouter.ts")).toContain("management_user: 'Gerencia'");
-    expect(source("client/src/pages/UserManagement.tsx")).toContain("management_user: 'Gerencia'");
+    expect(source("client/src/lib/userManagement.ts")).toContain("management_user: 'Gerencia'");
+    expect(source("client/src/pages/UserManagement.tsx")).toContain("USER_ROLE_LABELS");
   });
 
   it("mantiene la paridad de acceso comercial en los módulos protegidos", () => {

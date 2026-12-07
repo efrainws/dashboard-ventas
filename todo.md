@@ -2410,3 +2410,17 @@ Incidencia de validación: una ejecución de la suite heredada completa realizó
 - [x] Validar interfaz desktop/móvil, TypeScript/build y guardar punto de control.
 
 Validación: 512 pruebas seleccionadas y aisladas en 10 archivos, TypeScript, build y git diff --check aprobados. Comprobación real de solo lectura: listado paginado de 25 filas sin repetir IDs entre páginas; Operaciones recibe únicamente tienda/operaciones y un filtro de rol ajeno devuelve cero resultados. Proveedores enriquecidos solo para los IDs de la página. Revisión visual con fixtures de Sistemas y Operaciones: búsqueda nombre/correo, orden reversible, paginación, razón social al enfocar el RUC, filas de Operaciones sin controles, creación limitada a tienda y viewport móvil de 375 px sin desbordamiento de página. No se crearon cuentas ni se enviaron correos; no se ejecutó la suite heredada de integración. No requiere migración de esquema ni cambios de autenticación.
+
+## Campañas comerciales (07/12/2026)
+- [x] Auditar stack, autenticación, permisos, componentes y esquemas reales de catálogo/ventas/tiendas en modo solo lectura.
+- [x] Confirmar Coordinador de Caja: añadir únicamente campañas, manteniendo restricciones previas.
+- [x] Confirmar campañas locales y acceso de tienda a ventas propias y posición relativa sin resultados ajenos.
+- [x] Confirmar neto: NC BC/FC y demás series del portal (incluidas BN); no excluir además la venta original.
+- [x] Crear almacenamiento local y mantenimiento con autoría, validación, concurrencia y permisos.
+- [x] Implementar análisis individual/conjunto sin duplicar líneas y advertencias de referencias NC incompletas.
+- [x] Implementar comparación histórica opcional, métodos y advertencias de cobertura.
+- [x] Integrar listado/formulario/análisis/gráficos/exportación y navegación responsive.
+- [x] Probar cálculos, permisos y privacidad con mocks; validar lectura real, Python, tipado y build.
+- [x] Preparar punto de control y documentar reglas, fuentes y limitaciones en reports/campanas-comerciales.md.
+
+Validación final: 503 pruebas Vitest seleccionadas y aisladas aprobadas en 9 archivos (174 backend campañas, 312 regresiones Caja/Gerencia, 17 utilidades UI), más 17 verificaciones independientes Python Decimal sobre agregados reales. PostgreSQL solo lectura: muestra del 1–7 diciembre, índices de fecha/producto/cabecera/serie y unique compuesto serie-número usados en EXPLAIN; prueba de privacidad real con filtro manipulado. TypeScript, build y diff correctos; advertencias XLSX/tamaño de bundle no bloqueantes. Revisión visual a 1280 y 375 px, claro/oscuro, Sistemas/Caja/Tienda con proxy aislado: sin desbordamiento de página, sin otras tiendas en DOM/Excel de tienda. Excel validado con openpyxl, 12 hojas y sin fórmulas. Migración 0026 aplicada; tablas campañas/productos vacías: sin campañas ni cuentas de prueba creadas, sin correos enviados y sin cambios PostgreSQL. No se ejecutó la suite general heredada. Límites de análisis y de cobertura histórica documentados; día actual parcial advertido. Se mantiene autenticación local y no se publica automáticamente.

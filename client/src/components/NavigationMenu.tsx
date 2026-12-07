@@ -39,6 +39,7 @@ import {
 import { trpc } from "@/lib/trpc";
 import { getLoginUrl } from "@/const";
 import { getRoleHomePath, hasCommercialScope, isCashierCoordinator } from "@shared/roleAccess";
+import { canViewCampaigns } from "@shared/campaigns";
 import {
   buildTemporalNavigationHref,
   type SalesTemporalPageId,
@@ -101,7 +102,8 @@ export function NavigationMenu() {
     location.startsWith("/top-products") ||
     location.startsWith("/top-customers") ||
     location.startsWith("/sales-by-shelf") ||
-    location.startsWith("/sales-by-category");
+    location.startsWith("/sales-by-category") ||
+    location === "/campaigns";
   const isOpsActive =
     location.startsWith("/identified-transactions") ||
     location.startsWith("/credit-notes");
@@ -215,10 +217,19 @@ export function NavigationMenu() {
                     <span>Análisis por Categorías</span>
                   </Link>
                 </DropdownMenuItem>
+                {canViewCampaigns(user?.role) && <DropdownMenuItem asChild>
+                  <Link href="/campaigns" className="flex items-center w-full cursor-pointer">
+                    <Tag className="mr-2 h-4 w-4" /><span>Campañas comerciales</span>
+                  </Link>
+                </DropdownMenuItem>}
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
           )}
+
+          {isCoordinator && <Link href="/campaigns" className={`flex items-center gap-2 border-b-2 px-4 font-heading text-xs font-bold uppercase tracking-[0.1em] ${isActive("/campaigns") ? "border-primary text-primary" : "border-transparent text-muted-foreground"}`}>
+            <Tag className="h-4 w-4" /><span>Campañas</span>
+          </Link>}
 
           {/* Dropdown Indicadores de Operación — oculto para own_brand_user */}
           {user?.role !== "own_brand_user" && (
@@ -518,10 +529,17 @@ export function NavigationMenu() {
                     <FolderTree className="h-4 w-4 shrink-0" />
                     <span>Análisis por Categorías</span>
                   </Link>
+                  {canViewCampaigns(user?.role) && <Link href="/campaigns" onClick={closeMobile} className={`flex items-center gap-3 px-3 py-2 text-sm ${isActive("/campaigns") ? "text-primary font-medium" : "text-muted-foreground hover:text-foreground hover:bg-muted"}`}>
+                    <Tag className="h-4 w-4 shrink-0" /><span>Campañas comerciales</span>
+                  </Link>}
                 </div>
               )}
             </div>
             )}
+
+            {isCoordinator && <Link href="/campaigns" onClick={closeMobile} className={`flex items-center gap-3 px-3 py-2.5 text-sm ${isActive("/campaigns") ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"}`}>
+              <Tag className="h-4 w-4 shrink-0" /><span>Campañas comerciales</span>
+            </Link>}
 
             {/* Indicadores de Operación — sección expandible móvil — oculto para own_brand_user */}
             {user?.role !== "own_brand_user" && (

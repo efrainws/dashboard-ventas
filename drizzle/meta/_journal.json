@@ -183,6 +183,13 @@
       "when": 1795467044518,
       "tag": "0025_known_quasimodo",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "5",
+      "when": 1796680616216,
+      "tag": "0026_mighty_the_watchers",
+      "breakpoints": true
     }
   ]
 }

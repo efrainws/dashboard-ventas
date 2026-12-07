@@ -1,0 +1,19 @@
+import { describe, it, expect } from "vitest";
+import { campaignDraftSchema, canCreateCampaigns, canManageCampaign, canViewCampaigns, getCampaignStatus, isCalendarDate } from "../shared/campaigns";
+import { canCashierCoordinatorAccessPath, canCashierCoordinatorCallProcedure, isCashierOperationQuery } from "../shared/roleAccess";
+
+const draft = { name: "Campaña", type: "product_offer" as const, startDate: "2026-12-10", endDate: "2026-12-15", productIds: ["11111111-1111-4111-8111-111111111111"] };
+describe("Campañas: validación y matriz de permisos", () => {
+  it.each(["system_specialist", "operations_specialist", "commercial_specialist", "management_user", "cashier_coordinator"])("%s puede consultar y crear", role => { expect(canViewCampaigns(role)).toBe(true); expect(canCreateCampaigns(role)).toBe(true); });
+  it("Tienda consulta pero no modifica", () => { expect(canViewCampaigns("store_user")).toBe(true); expect(canCreateCampaigns("store_user")).toBe(false); expect(canManageCampaign({ id: 1, role: "store_user" }, 1)).toBe(false); });
+  it.each(["supplier_user", "own_brand_user", "cst_user", "admin", "", undefined])("deniega otros perfiles %s", role => { expect(canViewCampaigns(role)).toBe(false); expect(canCreateCampaigns(role)).toBe(false); });
+  it("sólo autor y Sistemas administran", () => { expect(canManageCampaign({ id: 1, role: "commercial_specialist" }, 1)).toBe(true); expect(canManageCampaign({ id: 2, role: "commercial_specialist" }, 1)).toBe(false); expect(canManageCampaign({ id: 2, role: "system_specialist" }, 1)).toBe(true); });
+  it("acepta fechas futuras y mismo día", () => { expect(campaignDraftSchema.safeParse(draft).success).toBe(true); expect(campaignDraftSchema.safeParse({ ...draft, endDate: draft.startDate }).success).toBe(true); });
+  it.each([{ name: " " }, { productIds: [] }, { productIds: [...draft.productIds, ...draft.productIds] }, { endDate: "2026-12-01" }, { startDate: "2026-02-30" }])("rechaza datos inválidos %#", change => expect(campaignDraftSchema.safeParse({ ...draft, ...change }).success).toBe(false));
+  it("valida años bisiestos", () => { expect(isCalendarDate("2024-02-29")).toBe(true); expect(isCalendarDate("2025-02-29")).toBe(false); });
+  it("deriva estados por vigencia y cancelación", () => { expect(getCampaignStatus(draft, "2026-12-01")).toBe("scheduled"); expect(getCampaignStatus(draft, "2026-12-12")).toBe("active"); expect(getCampaignStatus(draft, "2026-12-16")).toBe("finished"); expect(getCampaignStatus({ ...draft, cancelledAt: new Date() }, "2026-12-12")).toBe("cancelled"); });
+  it.each(["campaigns.list", "campaigns.getById", "campaigns.catalog", "campaigns.stores", "campaigns.analyze"])("Caja admite lectura exacta %s", path => { expect(canCashierCoordinatorCallProcedure(path, "query")).toBe(true); expect(canCashierCoordinatorCallProcedure(path, "mutation")).toBe(false); });
+  it.each(["campaigns.create", "campaigns.update", "campaigns.cancel"])("Caja admite mutación exacta %s", path => { expect(canCashierCoordinatorCallProcedure(path, "mutation")).toBe(true); expect(canCashierCoordinatorCallProcedure(path, "query")).toBe(false); });
+  it.each(["sales.getAggregatedSales", "users.list", "campaigns.delete", "campaigns.analyze.extra", "campaigns.create.extra"])("no amplía RPC no autorizadas %s", path => { expect(canCashierCoordinatorCallProcedure(path, "query")).toBe(false); expect(canCashierCoordinatorCallProcedure(path, "mutation")).toBe(false); });
+  it("sólo añade ruta de campañas, no ventas generales ni subrutas", () => { expect(canCashierCoordinatorAccessPath("/campaigns")).toBe(true); expect(canCashierCoordinatorAccessPath("/sales")).toBe(false); expect(canCashierCoordinatorAccessPath("/campaigns/private")).toBe(false); expect(isCashierOperationQuery("campaigns.analyze")).toBe(false); });
+});

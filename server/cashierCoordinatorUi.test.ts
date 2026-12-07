@@ -30,8 +30,8 @@ describe("Coordinador de Caja: contrato frontend", () => {
     }
   });
 
-  it("autoriza exclusivamente los dos indicadores y tickets, sin subrutas", () => {
-    for (const route of ["/identified-transactions", "/credit-notes", "/tickets"]) {
+  it("autoriza los dos indicadores, tickets y campañas, sin subrutas", () => {
+    for (const route of ["/identified-transactions", "/credit-notes", "/tickets", "/campaigns"]) {
       expect(canCashierCoordinatorAccessPath(route), route).toBe(true);
     }
     for (const route of [
@@ -39,7 +39,7 @@ describe("Coordinador de Caja: contrato frontend", () => {
       "/sales-by-shelf", "/sales-by-category", "/admin/users", "/admin/db-connections",
       "/supplier", "/marca-propia", "/monitoreo-proveedores", "/afiliacion", "/terminos",
       "/acceso-vencido", "/style-guide", "/404", "/unknown", "/tickets/1",
-      "/credit-notes/extra", "/identified-transactions/extra", "/identified-transactions-extra",
+      "/credit-notes/extra", "/identified-transactions/extra", "/identified-transactions-extra", "/campaigns/extra",
     ]) {
       expect(canCashierCoordinatorAccessPath(route), route).toBe(false);
     }

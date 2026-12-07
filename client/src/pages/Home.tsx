@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { getLoginUrl } from "@/const";
 import { CASHIER_COORDINATOR_ROLE, getRoleHomePath, isCashierCoordinator } from "@shared/roleAccess";
+import { canViewCampaigns } from "@shared/campaigns";
 
 const roleLabels: Record<string, string> = {
   system_specialist: "Especialista de Sistemas",
@@ -213,6 +214,11 @@ export default function Home() {
       iconColor: "var(--ff-crema)",
     },
   ];
+
+  if (canViewCampaigns(user?.role)) salesModules.push({
+    title: "Campañas comerciales", description: "Consulta ventas, devoluciones y neto por campaña, con comparación histórica opcional.",
+    icon: Target, href: "/campaigns", tone: "var(--ff-carbon)", iconColor: "var(--ff-crema)",
+  });
 
   const opsModules: Module[] = [
     {

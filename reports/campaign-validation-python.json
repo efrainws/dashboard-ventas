@@ -1,0 +1,32 @@
+{
+  "checksPassed": 17,
+  "checks": [
+    "Bruto units",
+    "Devoluciones units",
+    "Neto units",
+    "Bruto amount",
+    "Devoluciones amount",
+    "Neto amount",
+    "Campaña 1 observado netUnits",
+    "Campaña 1 histórico netUnits",
+    "Campaña 1 observado netAmount",
+    "Campaña 1 histórico netAmount",
+    "Campaña 2 observado netUnits",
+    "Campaña 2 histórico netUnits",
+    "Campaña 2 observado netAmount",
+    "Campaña 2 histórico netAmount",
+    "Histórico conjunto sin duplicación netUnits",
+    "Histórico conjunto sin duplicación netAmount",
+    "Privacidad de tiendas en resultado y exportación"
+  ],
+  "decimalTolerance": "0.000001",
+  "readonlySource": true,
+  "campaignsPersisted": false,
+  "queryIndexes": [
+    "idx_sales_detail_product_id",
+    "idx_sales_detail_doc_date",
+    "sales_header_pkey",
+    "uk_pos_by_branch_serie",
+    "unique_order_serial_number"
+  ]
+}
