@@ -35,6 +35,7 @@ import SalesByShelf from "./pages/SalesByShelf";
 import SalesByCategoryAnalysis from "./pages/SalesByCategoryAnalysis";
 import Campaigns from "./pages/Campaigns";
 import { canViewCampaigns } from "@shared/campaigns";
+import { canAccessUserManagement } from "./lib/userManagement";
 import {
   canCashierCoordinatorAccessPath,
   getRoleHomePath,
@@ -42,7 +43,7 @@ import {
   isCashierCoordinator,
 } from "@shared/roleAccess";
 
-type RouteGuard = "no_supplier" | "no_own_brand" | "managers_only" | "system_specialist_only" | "system_specialist_strict" | "own_brand_only" | "campaigns";
+type RouteGuard = "no_supplier" | "no_own_brand" | "managers_only" | "user_management" | "system_specialist_strict" | "own_brand_only" | "campaigns";
 
 /**
  * Ruta protegida con autenticación y control de acceso por perfil.
@@ -103,12 +104,8 @@ function ProtectedRoute({
     return <AccessDenied />;
   }
 
-  // Guard: solo system_specialist y operations_specialist
-  if (
-    guard === "system_specialist_only" &&
-    user.role !== "system_specialist" &&
-    user.role !== "operations_specialist"
-  ) {
+  // Misma política de entrada que la pantalla; la API limita las acciones por rol.
+  if (guard === "user_management" && !canAccessUserManagement(user.role)) {
     return <AccessDenied />;
   }
 
@@ -240,9 +237,9 @@ function Router() {
         {() => <ProtectedRoute component={Campaigns} path="/campaigns" guard="campaigns" />}
       </Route>
 
-      {/* Gestión de usuarios — solo system_specialist */}
+      {/* Gestión de usuarios — Sistemas, Operaciones y CST; acciones acotadas en API */}
       <Route path="/admin/users">
-        {() => <ProtectedRoute component={UserManagement} path="/admin/users" guard="system_specialist_only" />}
+        {() => <ProtectedRoute component={UserManagement} path="/admin/users" guard="user_management" />}
       </Route>
 
       {/* Conexiones de base de datos — SOLO system_specialist */}

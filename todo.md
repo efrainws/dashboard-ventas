@@ -2424,3 +2424,11 @@ Validación: 512 pruebas seleccionadas y aisladas en 10 archivos, TypeScript, bu
 - [x] Preparar punto de control y documentar reglas, fuentes y limitaciones en reports/campanas-comerciales.md.
 
 Validación final: 503 pruebas Vitest seleccionadas y aisladas aprobadas en 9 archivos (174 backend campañas, 312 regresiones Caja/Gerencia, 17 utilidades UI), más 17 verificaciones independientes Python Decimal sobre agregados reales. PostgreSQL solo lectura: muestra del 1–7 diciembre, índices de fecha/producto/cabecera/serie y unique compuesto serie-número usados en EXPLAIN; prueba de privacidad real con filtro manipulado. TypeScript, build y diff correctos; advertencias XLSX/tamaño de bundle no bloqueantes. Revisión visual a 1280 y 375 px, claro/oscuro, Sistemas/Caja/Tienda con proxy aislado: sin desbordamiento de página, sin otras tiendas en DOM/Excel de tienda. Excel validado con openpyxl, 12 hojas y sin fórmulas. Migración 0026 aplicada; tablas campañas/productos vacías: sin campañas ni cuentas de prueba creadas, sin correos enviados y sin cambios PostgreSQL. No se ejecutó la suite general heredada. Límites de análisis y de cobertura histórica documentados; día actual parcial advertido. Se mantiene autenticación local y no se publica automáticamente.
+
+
+## Gestión de Usuarios — discrepancia de sesión y acceso CST (11/12/2026)
+- [x] Alinear la guarda de `/admin/users` con la política existente: Sistemas, Especialista de Operaciones y Usuario CST pueden entrar; los otros perfiles permanecen bloqueados.
+- [x] Conservar el alcance: Operaciones administra únicamente Usuarios Tienda y ve otros especialistas de Operaciones en solo lectura; CST administra únicamente Usuarios Tienda. Conexiones de base de datos continúa exclusivo para Sistemas.
+- [x] Conservar las cuentas y sus roles, la autenticación existente y los enlaces seguros de activación/restablecimiento; no crear cuentas, enviar correos ni modificar PostgreSQL durante la investigación.
+
+Validación: 275 pruebas aisladas aprobadas; la nueva regresión reproducía el rechazo de CST antes del cambio. TypeScript, build y diff correctos. Dos cuentas distintas confirmadas mediante SELECT de campos no sensibles, sin cambios de datos ni correos.
